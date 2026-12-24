@@ -53,8 +53,12 @@ export function App() {
     setRecent(transfers.slice(0, 5));
   }, []);
 
-  function onMoved(t: Transfer) {
+  function onMoved(t: Transfer, alreadyKnown: boolean) {
     const id = nextId();
+    if (alreadyKnown) {
+      setToast({ id, text: `Your earlier ${formatAmount(t.amount)} EGP had already gone through, so nothing more was moved.` });
+      return;
+    }
     setFlipped(false);
     setEvent(t.kind === 'SENT' ? { id, type: 'send', toEmail: t.counterparty ?? '' } : { id, type: 'top-up' });
     setToast({

@@ -19,8 +19,6 @@ export function MoneyForm({ kind, balance, onDone, onCancel }: {
   const [busy, setBusy] = useState(false);
   const toInput = useRef<HTMLInputElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
-  // One key per payment, kept for retries. If an answer got lost on the way, trying again can't pay twice.
-  const attempt = useRef<{ to: string; amount: number; key: string } | null>(null);
 
   useEffect(() => (sending ? toInput : amountInput).current?.focus(), [sending]);
 
@@ -44,15 +42,11 @@ export function MoneyForm({ kind, balance, onDone, onCancel }: {
     const found = check(to, amount);
     if (Object.keys(found).length) return show(found);
 
-    const payment = { to: to.trim().toLowerCase(), amount: parseAmount(amount)! };
-    const last = attempt.current;
-    const key = last?.to === payment.to && last.amount === payment.amount ? last.key : crypto.randomUUID();
-    attempt.current = { ...payment, key };
-
+    const piasters = parseAmount(amount)!;
     setBusy(true);
     setErrors({});
     try {
-      onDone(await (sending ? api.send(payment.to, payment.amount, key) : api.topUp(payment.amount, key)));
+      onDone(await (sending ? api.send(to.trim().toLowerCase(), piasters) : api.topUp(piasters)));
     } catch (error) {
       const { code, message, fields } = error as ApiError;
       setBusy(false);
@@ -86,7 +80,7 @@ export function MoneyForm({ kind, balance, onDone, onCancel }: {
         <Button type="submit" busy={busy} busyLabel={sending ? 'Sending' : 'Adding'}>
           {sending ? 'Send' : 'Add'}{usable ? ` ${formatAmount(value)} EGP` : ' money'}
         </Button>
-        <Button kind="secondary" onClick={onCancel}>Cancel</Button>
+        <Button kind="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
