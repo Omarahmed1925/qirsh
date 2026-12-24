@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: qirsh
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/qirsh}
+    username: ${DB_USER:qirsh}
+    password: ${DB_PASSWORD:qirsh}
+  jpa:
+    # Off, so no entity outlives its transaction and a stale balance can't leak into the next one.
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema
+  jackson:
+    deserialization:
+      # Without this, an amount of 10.75 is silently cut to 10.
+      accept-float-as-int: false
+
+server:
+  port: ${PORT:8085}
+
+app:
+  jwt:
+    # Base64, at least 32 bytes. Left empty, a random key is made at startup and logins end on restart.
+    secret: ${JWT_SECRET:}
+    ttl: 1h
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
