@@ -93,12 +93,15 @@ class ApiTest {
     }
 
     @Test
-    void aSuspendedUserCantLogIn() throws Exception {
+    void aSuspendedUserIsLockedOutAtOnce() throws Exception {
         String email = newEmail();
-        register(email);
+        String token = register(email);
         db.update("update users set status = 'SUSPENDED' where email = ?", email);
         auth("login", email, PASSWORD).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+        // The login they already had stops working too.
+        topUp(token, 100).andExpect(status().isUnauthorized());
+        mvc.perform(as(token, get("/wallets/me"))).andExpect(status().isUnauthorized());
     }
 
     @Test
