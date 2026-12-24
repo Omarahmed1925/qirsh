@@ -1,0 +1,70 @@
+/* Every color, size and duration in the app. tokens.test.ts checks the contrast of both themes. */
+:root {
+  --font: 'Archivo Variable', system-ui, sans-serif;
+
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-money: min(clamp(2.5rem, 1.6rem + 3.4vw, 4.25rem), 12vw); /* 12vw: never breaks mid-number */
+
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s6: 1.5rem;
+  --s8: 2rem;
+  --s12: 3rem;
+  --s16: 4rem;
+
+  --radius-control: 0.5rem;
+  --target: 3rem;
+  --form-width: 28rem;
+
+  --fast: 140ms;
+  --medium: 260ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --page: #f3f4f9;
+  --raised: #ffffff;
+  --ink: #141a3c;
+  --ink-2: #4c5375;
+  --line: #d3d7e8;
+  --control: #747b9f;
+  --field: #f5d547;
+  --on-field: #141a3c;
+  --primary: #24339b;
+  --primary-hover: #1a267c;
+  --on-primary: #ffffff;
+  --money-in: #11623f;
+  --danger: #a81d35;
+  --focus: #24339b;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #11163a;
+  --raised: #1a2050;
+  --ink: #eceefa;
+  --ink-2: #aeb5da;
+  --line: #2d3569;
+  --control: #7f88bd;
+  --field: #232c70;
+  --on-field: #eceefa;
+  --primary: #f5d547;
+  --primary-hover: #ffe573;
+  --on-primary: #141a3c;
+  --money-in: #82dfb6;
+  --danger: #ffa0ad;
+  --focus: #f5d547;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --medium: 0ms;
+  }
+}

@@ -1,0 +1,185 @@
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font: 450 var(--text-m) / 1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+h1, h2 { line-height: 1.15; text-wrap: balance; }
+h1 { font-size: var(--text-xl); font-weight: 680; font-stretch: 115%; }
+h2 { font-size: var(--text-l); font-weight: 680; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-control); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { width: 1.15em; height: 1.15em; flex: none; }
+
+/* ---------- layout ---------- */
+
+.app { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(27rem, 1fr); min-height: 100dvh; }
+
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  background: var(--field);
+  color: var(--on-field);
+  display: grid;
+  place-items: center;
+}
+.stage > div:first-child:not(.flat-card) { position: absolute !important; inset: 0; }
+.stage > .button {
+  position: absolute;
+  bottom: var(--s6);
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 100%;
+  white-space: normal;
+  color: var(--on-field);
+  --focus: var(--on-field);
+}
+
+.side { display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
+.side > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1); min-height: var(--target); margin-inline-end: calc(-1 * var(--s3)); }
+.account { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.side > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s8), 9vh, 7rem); }
+
+/* ---------- controls ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--target);
+  padding: var(--s2) var(--s6);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-control);
+  font-weight: 640;
+  cursor: pointer;
+  transition: background-color var(--fast), translate var(--fast);
+}
+.button:active { translate: 0 1px; }
+.button.primary { background: var(--primary); color: var(--on-primary); }
+.button.primary:hover { background: var(--primary-hover); }
+.button.secondary { border-color: var(--control); background: transparent; }
+.button.secondary:hover { background: var(--raised); }
+.button.quiet { padding-inline: var(--s3); background: none; font-weight: 560; }
+.button.quiet:hover, .link { text-decoration: underline; text-underline-offset: 0.25em; }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button[aria-disabled] { cursor: progress; }
+
+.spinner { width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+
+.link { padding: var(--s2) 0; border: 0; background: none; font-weight: 640; cursor: pointer; }
+
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.field label { font-weight: 640; }
+.input {
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  border: 1.5px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+}
+.input:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
+.input[data-invalid='true'] { border-color: var(--danger); }
+.input input { flex: 1; min-width: 0; align-self: stretch; padding: 0 var(--s4); border: 0; border-radius: inherit; background: none; outline: 0; }
+.input span { padding-inline-end: var(--s4); color: var(--ink-2); }
+.input input[name='amount'] { font-size: var(--text-l); font-weight: 600; font-stretch: 115%; font-variant-numeric: tabular-nums; }
+.note { display: flex; gap: var(--s1); min-height: 1.5em; font-size: var(--text-s); color: var(--ink-2); }
+.note.error { color: var(--danger); font-weight: 560; }
+.note .icon { margin-top: 0.15em; }
+
+.banner { display: flex; gap: var(--s2); padding: var(--s3) var(--s4); border-inline-start: 4px solid var(--primary); background: var(--raised); }
+.banner .icon { margin-top: 0.2em; }
+.banner.danger { border-color: var(--danger); color: var(--danger); }
+
+.row { display: flex; flex-wrap: wrap; gap: var(--s3); }
+
+/* ---------- log in ---------- */
+
+.auth, .money-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-width: var(--form-width); }
+.auth .lede { color: var(--ink-2); margin: calc(-1 * var(--s2)) 0 var(--s3); }
+.auth .button, .money-form .row { margin-top: var(--s2); }
+
+/* ---------- wallet ---------- */
+
+.balance-label { font-size: var(--text-m); font-weight: 560; font-stretch: 100%; color: var(--ink-2); }
+.balance {
+  margin: var(--s1) 0 var(--s8) -0.03em;
+  font-size: var(--text-money);
+  font-weight: 660;
+  font-stretch: 122%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.balance small { font-size: 0.36em; font-weight: 560; font-stretch: 100%; letter-spacing: 0; color: var(--ink-2); }
+main > .banner { margin-bottom: var(--s6); }
+
+.activity { margin-top: var(--s12); }
+.empty { margin-top: var(--s2); color: var(--ink-2); max-width: 24rem; }
+.day { margin-top: var(--s6); }
+.day h3 { font-size: var(--text-s); font-weight: 560; color: var(--ink-2); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+/* The amount moves under the name when large text leaves no room beside it. */
+.day li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s4); padding: var(--s3) 0 0; }
+.day .who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+.day .amount { font-weight: 640; font-stretch: 112%; font-variant-numeric: tabular-nums; }
+.day .amount.in { color: var(--money-in); }
+.day time { flex-basis: 100%; font-size: var(--text-s); color: var(--ink-2); }
+.older { display: grid; justify-items: start; gap: var(--s2); margin-top: var(--s6); }
+
+.failed { display: grid; justify-items: start; gap: var(--s4); }
+
+/* Hidden for the first 200 ms, so a fast load never flashes grey boxes. */
+.skeleton { display: grid; gap: var(--s4); animation: appear var(--medium) 200ms both; }
+.skeleton i { height: 1.25rem; border-radius: var(--radius-control); background: var(--line); }
+.skeleton .tall { height: 4rem; width: 70%; }
+.skeleton .buttons { height: var(--target); width: 60%; margin-bottom: var(--s8); }
+@keyframes appear { from { opacity: 0; } }
+
+/* ---------- toast ---------- */
+
+/* Inside the wallet column, so it never covers the card's button. It has its own row at the end of the
+   page, so it never covers the last transfer either. */
+.toast-region { position: sticky; bottom: var(--s6); display: grid; align-content: end; justify-items: start; min-height: 3.5rem; margin-top: auto; padding-top: var(--s6); pointer-events: none; z-index: 1; }
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  max-width: min(34rem, 100%);
+  min-height: 3.5rem;
+  padding: var(--s2) 0 var(--s2) var(--s4);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--page);
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+  animation: rise var(--medium) var(--ease);
+}
+.toast button { display: grid; place-items: center; flex: none; width: var(--target); height: var(--target); border: 0; background: none; cursor: pointer; --focus: currentColor; }
+@keyframes rise { from { translate: 0 var(--s4); opacity: 0; } }
+
+/* ---------- without WebGL ---------- */
+
+.flat-card { display: flex; flex-direction: column; justify-content: space-between; width: min(24rem, 80%); aspect-ratio: 1.586; padding: var(--s6); border-radius: 1.25rem; background: #2636a6; color: #f1f3ff; overflow-wrap: anywhere; }
+.flat-card b { font-size: var(--text-xl); font-stretch: 122%; }
+
+/* ---------- narrow ---------- */
+
+@media (max-width: 56rem) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .stage { position: relative; height: clamp(15rem, 36dvh, 22rem); }
+  .stage > .button { bottom: 0; }
+  .side { padding-top: var(--s2); }
+  .side > main { padding-top: var(--s6); margin-inline: auto; }
+}

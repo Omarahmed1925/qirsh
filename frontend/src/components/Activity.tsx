@@ -1,0 +1,40 @@
+import type { Transfer } from '../api';
+import { signed } from '../stage/format';
+
+export const describe = (t: Transfer) =>
+  t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
+
+const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
+const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function dayName(iso: string) {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  return date.toDateString() === yesterday.toDateString() ? 'Yesterday' : day.format(date);
+}
+
+export function Activity({ transfers }: { transfers: Transfer[] }) {
+  const days: { name: string; items: Transfer[] }[] = [];
+  for (const transfer of transfers) {
+    const name = dayName(transfer.createdAt);
+    if (days.at(-1)?.name !== name) days.push({ name, items: [] });
+    days.at(-1)!.items.push(transfer);
+  }
+  return days.map(({ name, items }) => (
+    <section key={name} className="day">
+      <h3>{name}</h3>
+      <ul>
+        {items.map((t) => (
+          <li key={t.id}>
+            <span className="who">{describe(t)}</span>
+            <span className={t.kind === 'SENT' ? 'amount' : 'amount in'}>{signed(t.kind, t.amount)}</span>
+            <time dateTime={t.createdAt}>{time.format(new Date(t.createdAt))}</time>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
+}
