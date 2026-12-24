@@ -1,0 +1,90 @@
+package com.qirsh.transfer;
+
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.qirsh.common.ApiException;
+import com.qirsh.wallet.Wallet;
+import com.qirsh.wallet.WalletRepository;
+
+/**
+ * The only place in the application where money moves. Top-ups come through here too, with the
+ * system wallet as the sender.
+ */
+@Service
+public class TransferService {
+
+    private final WalletRepository wallets;
+    private final TransferRepository transfers;
+    private final LedgerEntryRepository ledger;
+
+    TransferService(WalletRepository wallets, TransferRepository transfers, LedgerEntryRepository ledger) {
+        this.wallets = wallets;
+        this.transfers = transfers;
+        this.ledger = ledger;
+    }
+
+    /**
+     * Moves {@code amount} piasters between two wallets. It is one transaction: either every line
+     * below takes effect, or none does.
+     */
+    @Transactional
+    public Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey) {
+        if (amount <= 0) {
+            throw ApiException.badRequest("INVALID_AMOUNT", "The amount must be more than zero.");
+        }
+        if (fromId == toId) {
+            throw ApiException.unprocessable("SAME_WALLET", "You can't send money to yourself.");
+        }
+
+        // 1. Lock both wallets, always the lower id first. If A→B and B→A run together, both ask for
+        //    the same wallet first, so one waits for the other. In from/to order, each could hold one
+        //    lock and wait forever for the other's: a deadlock.
+        Wallet lower = lock(Math.min(fromId, toId));
+        Wallet higher = lock(Math.max(fromId, toId));
+        Wallet from = lower.getId() == fromId ? lower : higher;
+        Wallet to = from == lower ? higher : lower;
+
+        // 2. Seen this request before? Return the first result and move nothing. This comes after the
+        //    locks, so of two copies arriving together the second waits here and then finds the first.
+        var previous = transfers.findByIdempotencyKey(idempotencyKey);
+        if (previous.isPresent()) {
+            if (!previous.get().matches(from, to, amount)) {
+                throw ApiException.idempotencyKeyReused();
+            }
+            return previous.get();
+        }
+
+        // 3. Check the rules. The balance can't change between this check and the update in step 5,
+        //    because we hold the lock. Checking before locking is how wallets go below zero.
+        if (!from.isActive()) {
+            throw ApiException.unprocessable("WALLET_FROZEN", "Your wallet is frozen, so it can't send money.");
+        }
+        if (!to.isActive()) {
+            throw ApiException.unprocessable("RECIPIENT_UNAVAILABLE", "This wallet can't receive money right now.");
+        }
+        if (!from.getCurrency().equals(to.getCurrency())) {
+            throw ApiException.unprocessable("CURRENCY_MISMATCH", "Both wallets must use the same currency.");
+        }
+        if (!from.canPay(amount)) {
+            throw ApiException.unprocessable("INSUFFICIENT_BALANCE", "Your balance is too low for this transfer.");
+        }
+
+        // 4. Write the history: one transfer, one debit and one credit of the same amount.
+        Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey));
+        ledger.save(LedgerEntry.debit(transfer));
+        ledger.save(LedgerEntry.credit(transfer));
+
+        // 5. Update the balances. Hibernate writes them at commit, and only then are the locks released.
+        from.debit(amount);
+        to.credit(amount);
+        return transfer;
+    }
+
+    private Wallet lock(long walletId) {
+        return wallets.findByIdForUpdate(walletId)
+                .orElseThrow(() -> ApiException.notFound("WALLET_NOT_FOUND", "This wallet doesn't exist."));
+    }
+}

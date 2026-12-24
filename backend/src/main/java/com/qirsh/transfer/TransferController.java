@@ -1,0 +1,109 @@
+package com.qirsh.transfer;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.qirsh.auth.AuthService;
+import com.qirsh.common.ApiException;
+import com.qirsh.transfer.TransferResponse.Kind;
+import com.qirsh.wallet.WalletRepository;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+/** The wallet always comes from the login token, never from the request. */
+@RestController
+@Tag(name = "Transfers")
+class TransferController {
+
+    static final long MAX_AMOUNT = 100_000_000; // 1,000,000 EGP
+
+    record TransferRequest(
+            @NotBlank(message = "Enter the email of the person you're paying.") String toEmail,
+            @Schema(description = "Whole piasters", example = "15000")
+            @NotNull(message = "Enter an amount.")
+            @Positive(message = "The amount must be more than zero.")
+            @Max(value = MAX_AMOUNT, message = "You can move at most 1,000,000 EGP at a time.") Long amount) {
+    }
+
+    record TopUpRequest(
+            @Schema(description = "Whole piasters", example = "50000")
+            @NotNull(message = "Enter an amount.")
+            @Positive(message = "The amount must be more than zero.")
+            @Max(value = MAX_AMOUNT, message = "You can move at most 1,000,000 EGP at a time.") Long amount) {
+    }
+
+    record TransferPage(List<TransferResponse> items, int page, long totalItems, boolean hasMore) {
+    }
+
+    private final TransferService service;
+    private final TransferRepository transfers;
+    private final WalletRepository wallets;
+
+    TransferController(TransferService service, TransferRepository transfers, WalletRepository wallets) {
+        this.service = service;
+        this.transfers = transfers;
+        this.wallets = wallets;
+    }
+
+    @PostMapping("/transfers")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Send money to someone by email",
+            description = "Repeat a request with the same Idempotency-Key and the money still moves only once.")
+    TransferResponse send(@AuthenticationPrincipal Jwt login,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody TransferRequest request) {
+        String toEmail = AuthService.normalize(request.toEmail());
+        long to = wallets.findIdByUserEmail(toEmail).orElseThrow(
+                () -> ApiException.notFound("RECIPIENT_NOT_FOUND", "Nobody has an account with this email."));
+        Transfer transfer = service.transfer(walletOf(login), to, request.amount(), idempotencyKey);
+        return TransferResponse.of(transfer, Kind.SENT, toEmail);
+    }
+
+    @PostMapping("/wallets/me/top-up")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Add money to your wallet",
+            description = "Play money: a transfer from the system wallet, with no payment provider behind it.")
+    TransferResponse topUp(@AuthenticationPrincipal Jwt login,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+            @Valid @RequestBody TopUpRequest request) {
+        long system = wallets.findSystemWalletId().orElseThrow();
+        Transfer transfer = service.transfer(system, walletOf(login), request.amount(), idempotencyKey);
+        return TransferResponse.of(transfer, Kind.TOP_UP, null);
+    }
+
+    @GetMapping("/transfers")
+    @Operation(summary = "Your transfers, newest first")
+    TransferPage list(@AuthenticationPrincipal Jwt login,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        long walletId = walletOf(login);
+        var found = transfers.findForWallet(walletId, PageRequest.of(page, size));
+        return new TransferPage(found.map(t -> TransferResponse.of(t, walletId)).getContent(),
+                page, found.getTotalElements(), found.hasNext());
+    }
+
+    private long walletOf(Jwt login) {
+        return wallets.findIdByUserId(Long.parseLong(login.getSubject())).orElseThrow(
+                () -> ApiException.notFound("WALLET_NOT_FOUND", "This account has no wallet."));
+    }
+}
