@@ -41,7 +41,7 @@ const isFree = async (port: number) =>
 async function requireFreePorts() {
   const taken: string[] = [];
   for (const [what, port] of Object.entries(PORTS)) {
-    if (!await isFree(port)) taken.push(`Port ${port} is taken. The browser tests need it for their own ${what}.`);
+    if (!await isFree(port)) taken.push(`Port ${port} is taken. The browser tests need it (${what}).`);
   }
   if (taken.length) {
     throw new Error(`${taken.join('\n')}\nStop what uses it. If that is an earlier run that was cut off: `
