@@ -1,7 +1,14 @@
 node_modules/
 dist/
 target/
+# Secrets. The repo is public.
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
 .idea/
 .vscode/
 *.log
