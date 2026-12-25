@@ -23,3 +23,18 @@ it('explains what is wrong with an amount', () => {
   expect(amountProblem('10.01', 1_000)).toBe('You have 10.00 EGP. Enter that or less.');
   expect(amountProblem('10', 1_000)).toBeNull();
 });
+
+it('says what to do when there is nothing to send (003, note 2)', () => {
+  expect(amountProblem('0.01', 0)).toBe('You have 0.00 EGP. Add money first.');
+  expect(amountProblem('0', 0)).toBe('The amount must be more than zero.');
+});
+
+it('lets an unconfirmed payment through above the balance, and nothing else (003: 4)', () => {
+  expect(amountProblem('700', 20_000)).toBe('You have 200.00 EGP. Enter that or less.');
+  expect(amountProblem('700', 20_000, true)).toBeNull();
+  expect(amountProblem('700', 0, true)).toBeNull();
+  for (const text of ['', '  ', 'abc', '1.234', '0', '1000000.01']) {
+    expect(amountProblem(text, 20_000, true)).not.toBeNull();
+    expect(amountProblem(text, 20_000, true)).toBe(amountProblem(text, 20_000));
+  }
+});

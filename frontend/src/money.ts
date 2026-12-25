@@ -23,13 +23,18 @@ export function formatAmount(piasters: number): string {
   return `${piasters < 0 ? '−' : ''}${pounds}.${digits.slice(-2)}`;
 }
 
-/** What's wrong with an amount someone typed, or null if it can be used. */
-export function amountProblem(input: string, balance?: number): string | null {
+/**
+ * What's wrong with an amount someone typed, or null if it can be used. An unconfirmed payment may be above the balance:
+ * it may be what brought the balance down, and only the server knows.
+ */
+export function amountProblem(input: string, balance?: number, unconfirmed = false): string | null {
   if (!input.trim()) return 'Enter an amount.';
   const amount = parseAmount(input);
   if (amount === null) return 'Enter an amount like 150 or 150.50.';
   if (amount === 0) return 'The amount must be more than zero.';
   if (amount > MAX_AMOUNT) return 'You can move at most 1,000,000 EGP at a time.';
-  if (balance !== undefined && amount > balance) return `You have ${formatAmount(balance)} EGP. Enter that or less.`;
+  if (balance !== undefined && !unconfirmed && amount > balance) {
+    return `You have ${formatAmount(balance)} EGP. ${balance === 0 ? 'Add money first.' : 'Enter that or less.'}`;
+  }
   return null;
 }

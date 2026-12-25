@@ -1,11 +1,10 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { forgetLink, linkToken, session, type Transfer, type Wallet } from './api';
-import { describe } from './components/Activity';
+import { announce, describe } from './components/Activity';
 import { Auth } from './components/Auth';
 import { Home } from './components/Home';
 import { LinkPage, type Entry } from './components/LinkPage';
-import { Button, ThemeButton, Toast, useReducedMotion } from './components/ui';
-import { formatAmount } from './money';
+import { Button, ThemeButton, Toast, useReducedMotion, type ToastMessage } from './components/ui';
 import type { StageEvent } from './stage/Stage';
 import { signed } from './stage/format';
 
@@ -42,7 +41,8 @@ export function App() {
   const [recent, setRecent] = useState<Transfer[]>([]);
   const [flipped, setFlipped] = useState(false);
   const [event, setEvent] = useState<StageEvent | null>(null);
-  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
   const still = useReducedMotion();
 
   const leave = useCallback((why: string | null) => {
@@ -85,16 +85,10 @@ export function App() {
 
   function onMoved(t: Transfer, alreadyKnown: boolean) {
     const id = nextId();
-    if (alreadyKnown) {
-      setToast({ id, text: `Your earlier ${formatAmount(t.amount)} EGP had already gone through, so nothing more was moved.` });
-      return;
-    }
+    setToast({ id, text: announce(t, alreadyKnown), stays: alreadyKnown });
+    if (alreadyKnown) return;
     setFlipped(false);
     setEvent(t.kind === 'SENT' ? { id, type: 'send', toEmail: t.counterparty ?? '' } : { id, type: 'top-up' });
-    setToast({
-      id,
-      text: t.kind === 'SENT' ? `Sent ${formatAmount(t.amount)} EGP to ${t.counterparty}` : `Added ${formatAmount(t.amount)} EGP`,
-    });
   }
 
   const entries = useMemo(
@@ -123,7 +117,8 @@ export function App() {
         </header>
         <main>
           {loggedIn
-            ? <Home onLoaded={onLoaded} onMoved={onMoved} />
+            ? <Home onLoaded={onLoaded} onMoved={onMoved}
+                message={<Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />} />
             : link !== null
               ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
                   forgetLink();
@@ -133,7 +128,7 @@ export function App() {
                 }} />
               : <Auth start={entry} notice={notice} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
         </main>
-        <Toast message={toast} onDone={useCallback(() => setToast(null), [])} />
+        <Toast message={toast?.stays ? null : toast} onDone={closeToast} />
       </div>
     </div>
   );

@@ -157,11 +157,12 @@ main > .banner { margin-bottom: var(--s6); }
 .toast-region { position: sticky; bottom: var(--s6); display: grid; align-content: end; justify-items: start; min-height: 3.5rem; margin-top: auto; padding-top: var(--s6); pointer-events: none; z-index: 1; }
 .toast {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
+  column-gap: var(--s3);
   max-width: min(34rem, 100%);
   min-height: 3.5rem;
-  padding: var(--s2) 0 var(--s2) var(--s4);
+  padding: var(--s2) var(--s4);
   border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--page);
@@ -169,7 +170,10 @@ main > .banner { margin-bottom: var(--s6); }
   overflow-wrap: anywhere;
   animation: rise var(--medium) var(--ease);
 }
-.toast button { display: grid; place-items: center; flex: none; width: var(--target); height: var(--target); border: 0; background: none; cursor: pointer; --focus: currentColor; }
+/* "Dismiss" goes below the text when that would get narrower than three buttons: large text on a phone. */
+.toast p { --least: calc(3 * var(--target)); display: flex; align-items: center; gap: var(--s3); flex: 1 1 var(--least); min-width: min(100%, var(--least)); }
+.toast button { margin-inline: auto calc(-1 * var(--s4)); display: grid; place-items: center; flex: none; width: var(--target); height: var(--target); border: 0; background: none; cursor: pointer; --focus: currentColor; }
+.toast-in-page .toast { margin-bottom: var(--s6); }
 @keyframes rise { from { translate: 0 var(--s4); opacity: 0; } }
 
 /* ---------- without WebGL ---------- */

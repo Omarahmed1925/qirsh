@@ -1,8 +1,20 @@
 import type { Transfer } from '../api';
+import { formatAmount } from '../money';
 import { signed } from '../stage/format';
 
 export const describe = (t: Transfer) =>
   t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
+
+/** What to say after a payment. `alreadyKnown` means an earlier try had gone through, so nothing moved just now. */
+export function announce(t: Transfer, alreadyKnown: boolean) {
+  const amount = `${formatAmount(t.amount)} EGP`;
+  const sent = t.kind === 'SENT';
+  if (alreadyKnown) {
+    return `Your earlier ${amount} had already gone through, so nothing more was moved. ${
+      sent ? 'To pay again, send it once more.' : 'To add more, add it once more.'}`;
+  }
+  return sent ? `Sent ${amount} to ${t.counterparty}` : `Added ${amount}`;
+}
 
 const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
 const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });

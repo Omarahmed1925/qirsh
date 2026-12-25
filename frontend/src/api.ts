@@ -29,6 +29,8 @@ export class ApiError extends Error {
 
 const TOKEN = 'qirsh.token';
 const UNCONFIRMED = 'qirsh.unconfirmed.';
+/** Where an older version kept unconfirmed payments, with the recipients' emails. */
+const OLD_UNCONFIRMED = 'qirsh.unconfirmed';
 // Session storage: a login survives a reload and ends with the tab.
 let token = sessionStorage.getItem(TOKEN);
 let onLoginEnded = () => {};
@@ -43,11 +45,15 @@ export const session = {
   end() {
     token = null;
     sessionStorage.removeItem(TOKEN);
+    sessionStorage.removeItem(OLD_UNCONFIRMED);
   },
   onEnded(callback: () => void) {
     onLoginEnded = callback;
   },
 };
+
+/** The server's code for a key that already belongs to a different transfer. */
+export const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
 const loginChanged = () => new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
 
@@ -103,7 +109,7 @@ async function storageName(account: string, to: string | null, amount: number): 
 }
 
 /** The key this payment already has, or a new one. It is always stored before it is used. */
-function keyFor(name: string): string {
+function keyFor(name: string, adding: boolean): string {
   try {
     const known = localStorage.getItem(name);
     if (known) return known;
@@ -111,8 +117,37 @@ function keyFor(name: string): string {
     localStorage.setItem(name, key);
     return key;
   } catch {
-    throw new ApiError('NOT_SAVED',
-      "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again.");
+    throw new ApiError('NOT_SAVED', adding
+      ? "Your browser couldn't save this, so we didn't add the money. Allow Qirsh to store data, then try again."
+      : "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again.");
+  }
+}
+
+/** Another tab may have finished this payment already and started the next one. That key isn't ours to delete. */
+function forgetKey(name: string, key: string) {
+  try {
+    if (localStorage.getItem(name) === key) localStorage.removeItem(name);
+  } catch {
+    // The key stays, so the same payment would be a repeat of this one. That never pays twice.
+  }
+}
+
+/** Whether this payment was tried from this account and the server hasn't confirmed it. False if we can't tell. */
+export async function isUnconfirmed(to: string | null, amount: number): Promise<boolean> {
+  try {
+    return token !== null && localStorage.getItem(await storageName(accountOf(token), to, amount)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this browser holds any unconfirmed payment. The names are hashes, so it can't say whose. */
+export function hasUnconfirmed(): boolean {
+  try {
+    const names = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    return names.some((name) => name?.startsWith(UNCONFIRMED));
+  } catch {
+    return false;
   }
 }
 
@@ -127,11 +162,19 @@ async function pay(to: string | null, amount: number, request: (key: string) => 
   const name = await storageName(accountOf(login), to, amount);
   // The request below uses the current login, so it must still be the one this key belongs to.
   if (token !== login) throw loginChanged();
-  const key = keyFor(name);
-  const transfer = await request(key);
-  // Another tab may have confirmed this payment already and started the next one. That key isn't ours to delete.
-  if (localStorage.getItem(name) === key) localStorage.removeItem(name);
-  return transfer;
+  const key = keyFor(name, to === null);
+  try {
+    const transfer = await request(key);
+    forgetKey(name, key);
+    return transfer;
+  } catch (error) {
+    if ((error as ApiError).code !== KEY_REUSED) throw error;
+    // The key belongs to another transfer, so it can never pay for this one. We don't retry with a new key: if the
+    // stored one was changed, the first try may have gone through, and the person should look first.
+    forgetKey(name, key);
+    throw new ApiError(KEY_REUSED,
+      "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.");
+  }
 }
 
 /**

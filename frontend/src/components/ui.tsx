@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
   kind?: 'primary' | 'secondary' | 'quiet';
@@ -71,19 +71,46 @@ export const DoneIcon = () => (
   </svg>
 );
 
-/** One message at a time. A new one replaces the last. The region is always there, so it gets announced. */
-export function Toast({ message, onDone }: { message: { id: number; text: string } | null; onDone: () => void }) {
+/** `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. */
+export interface ToastMessage { id: number; text: string; stays: boolean }
+
+/**
+ * One message at a time. A new one replaces the last. The region is always there, so it gets announced. A message that
+ * stays goes `inPage`, where it can't cover anything.
+ */
+export function Toast({ message, inPage = false, onDone }: {
+  message: ToastMessage | null;
+  inPage?: boolean;
+  onDone: () => void;
+}) {
+  const region = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => {
+    // "Dismiss" is about to go. If it has the focus, the open form or the first button that works gets it.
+    if (region.current?.contains(document.activeElement)) {
+      document.querySelector<HTMLElement>('.money-form input, main .row button:enabled')?.focus();
+    }
+    onDone();
+  }, [onDone]);
+
   useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(onDone, 6000);
+    if (!message || message.stays) return;
+    const timer = setTimeout(close, 6000);
     return () => clearTimeout(timer);
-  }, [message, onDone]);
+  }, [message, close]);
+
+  // After the focus has moved, because that can scroll the page.
+  useEffect(() => {
+    if (message && inPage) region.current?.scrollIntoView({ block: 'nearest' });
+  }, [message, inPage]);
+
   return (
-    <div className="toast-region" role="status">
+    <div className={inPage ? 'toast-in-page' : 'toast-region'} role="status" ref={region}>
       {message && (
         <div className="toast" key={message.id}>
-          <DoneIcon /><span>{message.text}</span>
-          <button type="button" onClick={onDone} aria-label="Dismiss">
+          <p><DoneIcon /><span>{message.text}</span></p>
+          {/* Pressing the mouse here leaves the focus where it was. */}
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label="Dismiss">
             <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
         </div>

@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -167,8 +168,8 @@ class ApiTest extends ApiTestSupport {
         var start = new CyclicBarrier(2);
         long first, second;
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var one = pool.submit(sendTogether(start, firstLogin, bobEmail, key));
-            var other = pool.submit(sendTogether(start, secondLogin, bobEmail, key));
+            var one = pool.submit(sendTogether(start, firstLogin, bobEmail, 400, key));
+            var other = pool.submit(sendTogether(start, secondLogin, bobEmail, 400, key));
             first = one.get();
             second = other.get();
         }
@@ -183,13 +184,59 @@ class ApiTest extends ApiTestSupport {
         assertThat(db.queryForObject("select sum(balance) from wallets", Long.class)).isZero();
     }
 
-    /** Sends 400 piasters once the other one is ready too. Returns the transfer's id. */
-    private Callable<Long> sendTogether(CyclicBarrier start, String token, String toEmail, UUID key) {
+    /** The app lets a repeat through above the balance. It relies on the key being looked up before the balance. */
+    @Test
+    @Timeout(60)
+    void repeatingATransferThatTookMostOfTheBalanceReturnsTheFirstOne() throws Exception {
+        String bobEmail = newEmail();
+        String alice = register(newEmail()), bob = register(bobEmail);
+        topUp(alice, 90_000).andExpect(status().isCreated());
+        UUID key = UUID.randomUUID();
+        long first = sentId(send(alice, bobEmail, "70000", key));
+
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(sendTogether(start, alice, bobEmail, 70_000, key));
+            var other = pool.submit(sendTogether(start, alice, bobEmail, 70_000, key));
+            assertThat(one.get()).isEqualTo(first);
+            assertThat(other.get()).isEqualTo(first);
+        }
+        assertBalances(alice, 20_000, bob, 70_000);
+    }
+
+    /** The app deletes a key that gets this answer, and the next try carries a new one. */
+    @Test
+    void aKeyOfAnotherTransferMovesNothingAndANewKeyMovesTheMoneyOnce() throws Exception {
+        String bobEmail = newEmail();
+        String alice = register(newEmail()), bob = register(bobEmail);
+        topUp(alice, 90_000).andExpect(status().isCreated());
+        UUID used = UUID.randomUUID();
+        send(alice, bobEmail, "10000", used).andExpect(status().isCreated());
+
+        send(alice, bobEmail, "20000", used).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        assertBalances(alice, 80_000, bob, 10_000);
+
+        send(alice, bobEmail, "20000", UUID.randomUUID()).andExpect(status().isCreated());
+        assertBalances(alice, 60_000, bob, 30_000);
+    }
+
+    private void assertBalances(String one, long onesBalance, String other, long othersBalance) throws Exception {
+        mvc.perform(as(one, get("/wallets/me"))).andExpect(jsonPath("$.balance").value(onesBalance));
+        mvc.perform(as(other, get("/wallets/me"))).andExpect(jsonPath("$.balance").value(othersBalance));
+        assertThat(db.queryForObject("select sum(balance) from wallets", Long.class)).isZero();
+    }
+
+    private static long sentId(ResultActions answer) throws Exception {
+        String json = answer.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.<Number>read(json, "$.id").longValue();
+    }
+
+    /** Sends once the other one is ready too. Returns the transfer's id. */
+    private Callable<Long> sendTogether(CyclicBarrier start, String token, String toEmail, long amount, UUID key) {
         return () -> {
             start.await();
-            String answer = send(token, toEmail, "400", key).andExpect(status().isCreated())
-                    .andReturn().getResponse().getContentAsString();
-            return JsonPath.<Number>read(answer, "$.id").longValue();
+            return sentId(send(token, toEmail, String.valueOf(amount), key));
         };
     }
 

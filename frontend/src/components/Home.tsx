@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, alreadyWentThrough, api, session, type Transfer, type Wallet } from '../api';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ApiError, alreadyWentThrough, api, hasUnconfirmed, session, type Transfer, type Wallet } from '../api';
 import { formatAmount } from '../money';
 import { Activity } from './Activity';
 import { MoneyForm } from './MoneyForm';
@@ -32,7 +32,9 @@ function Balance({ piasters }: { piasters: number }) {
   );
 }
 
-export function Home({ onLoaded, onMoved }: {
+export function Home({ message, onLoaded, onMoved }: {
+  /** Sits above the buttons and the form, so it's seen and covers neither. */
+  message: ReactNode;
   onLoaded: (wallet: Wallet, transfers: Transfer[]) => void;
   onMoved: (transfer: Transfer, alreadyKnown: boolean) => void;
 }) {
@@ -44,6 +46,8 @@ export function Home({ onLoaded, onMoved }: {
   const [form, setForm] = useState<'send' | 'top-up' | null>(null);
   const sendButton = useRef<HTMLButtonElement>(null);
   const topUpButton = useRef<HTMLButtonElement>(null);
+  /** The form that was just closed. Its button takes the focus. */
+  const closed = useRef<typeof form>(null);
 
   const load = useCallback(async () => {
     setFailure(null);
@@ -81,10 +85,19 @@ export function Home({ onLoaded, onMoved }: {
   }
 
   function close() {
-    const opener = form === 'send' ? sendButton : topUpButton;
+    closed.current = form;
     setForm(null);
-    requestAnimationFrame(() => opener.current?.focus());
   }
+
+  // In an effect, because the buttons are back on the page only once React has rendered. After a payment, that can be
+  // later than the next frame.
+  useLayoutEffect(() => {
+    if (form || !closed.current) return;
+    const opener = closed.current === 'send' ? sendButton : topUpButton;
+    closed.current = null;
+    // Sending the whole balance disables "Send money", and a disabled button can't take the focus.
+    (opener.current?.disabled ? topUpButton : opener).current?.focus();
+  }, [form]);
 
   if (!wallet && failure) {
     return (
@@ -99,14 +112,17 @@ export function Home({ onLoaded, onMoved }: {
 
   const frozen = wallet.status === 'FROZEN';
   const empty = wallet.balance === 0;
+  // An unconfirmed payment may be what emptied the wallet, so it can still be repeated. The form stops any other.
+  const canSend = !frozen && (!empty || hasUnconfirmed());
   return (
     <>
       <h1 className="balance-label">Your balance</h1>
       <Balance piasters={wallet.balance} />
       {failure && <p className="banner danger" role="alert"><AlertIcon /> This may be out of date. {failure}</p>}
       {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so money can't move in or out.</p>}
+      {message}
       {form ? (
-        <MoneyForm key={form} kind={form} balance={wallet.balance} onCancel={close} onDone={(transfer) => {
+        <MoneyForm key={form} kind={form} balance={wallet.balance} onCheckActivity={load} onCancel={close} onDone={(transfer) => {
           close();
           const alreadyKnown = alreadyWentThrough(transfer, transfers);
           if (!alreadyKnown) {
@@ -118,7 +134,7 @@ export function Home({ onLoaded, onMoved }: {
         }} />
       ) : (
         <div className="row">
-          <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={frozen || empty} onClick={() => setForm('send')}>Send money</Button>
+          <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>Send money</Button>
           <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
         </div>
       )}

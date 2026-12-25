@@ -8,6 +8,8 @@ vi.mock('./stage/Stage', () => ({ default: () => null }));
 
 class FakeStorage {
   readonly items = new Map<string, string>();
+  get length() { return this.items.size; }
+  key(index: number) { return [...this.items.keys()][index] ?? null; }
   getItem(name: string) { return this.items.get(name) ?? null; }
   setItem(name: string, value: string) { this.items.set(name, value); }
   removeItem(name: string) { this.items.delete(name); }
@@ -59,12 +61,14 @@ beforeEach(() => {
 });
 
 type Api = Awaited<ReturnType<typeof openTab>>['api'];
-const payments: [string, (api: Api) => Promise<Transfer>][] = [
-  ['sending', (api) => api.send(BOB, 15_000)],
-  ['adding money', (api) => api.topUp(15_000)],
+const payments: [string, (api: Api) => Promise<Transfer>, string][] = [
+  ['sending', (api) => api.send(BOB, 15_000),
+    "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again."],
+  ['adding money', (api) => api.topUp(15_000),
+    "Your browser couldn't save this, so we didn't add the money. Allow Qirsh to store data, then try again."],
 ];
 
-describe.each(payments)('%s', (_, pay) => {
+describe.each(payments)('%s', (_, pay, notSaved) => {
   it('repeats a lost payment with the same key after a new login (1)', async () => {
     const { api, session } = await openTab();
     session.start(newToken('2', ALICE));
@@ -117,11 +121,42 @@ describe.each(payments)('%s', (_, pay) => {
     const { api, session } = await openTab();
     session.start(newToken('2', ALICE));
     disk.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
-    await expect(pay(api)).rejects.toMatchObject({
-      message: "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again.",
-    });
+    await expect(pay(api)).rejects.toMatchObject({ message: notSaved });
     expect(keys).toEqual([]);
   });
+
+  it('forgets a key the server says belongs to another transfer, so trying again is a new payment (003: 5)', async () => {
+    const { api, session } = await openTab();
+    session.start(newToken('2', ALICE));
+    answer = json(409, { code: 'IDEMPOTENCY_KEY_REUSED', detail: 'This Idempotency-Key was already used for a different request.' });
+    await expect(pay(api)).rejects.toMatchObject({
+      message: "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.",
+    });
+    expect(unconfirmed()).toEqual([]);
+    expect(keys).toHaveLength(1);
+
+    answer = confirmed;
+    await expect(pay(api)).resolves.toEqual(TRANSFER);
+    expect(keys[1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it.each(['getItem', 'removeItem'] as const)(
+    'returns the transfer although storage fails in %s after the server confirmed (003: 7)', async (method) => {
+      const { api, session } = await openTab();
+      session.start(newToken('2', ALICE));
+      answer = () => {
+        Object.assign(disk, { [method]: () => { throw new DOMException('denied', 'SecurityError'); } });
+        return confirmed();
+      };
+      await expect(pay(api)).resolves.toEqual(TRANSFER);
+      Reflect.deleteProperty(disk, method);
+
+      // The key is still there, so the same payment is a repeat and can't move money twice.
+      answer = lost;
+      await expect(pay(api)).rejects.toThrow();
+      expect(keys).toEqual([keys[0], keys[0]]);
+    });
 
   it('stores no email address and no login token (9)', async () => {
     const { api, session } = await openTab();
@@ -146,16 +181,79 @@ it('keeps different payments apart', async () => {
   expect(unconfirmed()).toHaveLength(4);
 });
 
-describe('when the login ends, the token goes and the key stays (2)', () => {
+it('a rejected key that another tab has replaced leaves the newer one alone (003: 5)', async () => {
+  const { api, session } = await openTab();
+  session.start(newToken('2', ALICE));
+  answer = () => {
+    disk.setItem(unconfirmed()[0]![0], 'the newer key');
+    return json(409, { code: 'IDEMPOTENCY_KEY_REUSED' })();
+  };
+  await expect(api.send(BOB, 15_000)).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+  expect(unconfirmed().map(([, key]) => key)).toEqual(['the newer key']);
+});
+
+describe('knows whether a payment is unconfirmed (003: 3)', () => {
+  async function loseBobs() {
+    const tab = await openTab();
+    tab.session.start(newToken('2', ALICE));
+    expect(tab.hasUnconfirmed()).toBe(false);
+    await expect(tab.api.send(BOB, 15_000)).rejects.toThrow();
+    return tab;
+  }
+
+  it('when its answer was lost, also in a new tab', async () => {
+    const first = await loseBobs();
+    expect(await first.isUnconfirmed(BOB, 15_000)).toBe(true);
+    expect(first.hasUnconfirmed()).toBe(true);
+
+    const second = await openTab();
+    expect(await second.isUnconfirmed(BOB, 15_000)).toBe(false); // Not logged in, so nobody's payment.
+    second.session.start(newToken('2', ALICE));
+    expect(await second.isUnconfirmed(BOB, 15_000)).toBe(true);
+    expect(second.hasUnconfirmed()).toBe(true);
+  });
+
+  it('but not for another recipient, amount or account', async () => {
+    const { isUnconfirmed, session } = await loseBobs();
+    expect(await isUnconfirmed(CAROL, 15_000)).toBe(false);
+    expect(await isUnconfirmed(BOB, 15_001)).toBe(false);
+    session.end();
+    session.start(newToken('3', CAROL));
+    expect(await isUnconfirmed(BOB, 15_000)).toBe(false);
+  });
+
+  it('but not after it is confirmed', async () => {
+    const { api, isUnconfirmed, hasUnconfirmed } = await loseBobs();
+    answer = confirmed;
+    await api.send(BOB, 15_000);
+    expect(await isUnconfirmed(BOB, 15_000)).toBe(false);
+    expect(hasUnconfirmed()).toBe(false);
+  });
+
+  it('but not when storage cannot be read', async () => {
+    const { isUnconfirmed, hasUnconfirmed } = await loseBobs();
+    const denied = () => { throw new DOMException('denied', 'SecurityError'); };
+    vi.stubGlobal('localStorage', { get length() { return denied(); }, key: denied, getItem: denied });
+    expect(await isUnconfirmed(BOB, 15_000)).toBe(false);
+    expect(hasUnconfirmed()).toBe(false);
+  });
+});
+
+describe('when the login ends, the token goes and the key stays (2, 003: 8)', () => {
   async function loseAPayment() {
     const tab = await openTab();
+    // What an older version left behind, with the recipient's email in it.
+    sessionStorage.setItem('qirsh.unconfirmed', JSON.stringify({ [`send ${BOB} 15000`]: 'a key' }));
     tab.session.start(newToken('2', ALICE));
     await expect(tab.api.send(BOB, 15_000)).rejects.toThrow();
     const before = unconfirmed();
     expect(before).toHaveLength(1);
     return { ...tab, before };
   }
-  const tokenIsGone = () => expect(sessionStorage.getItem('qirsh.token')).toBeNull();
+  const tokenIsGone = () => {
+    expect(sessionStorage.getItem('qirsh.token')).toBeNull();
+    expect(sessionStorage.getItem('qirsh.unconfirmed')).toBeNull();
+  };
 
   it('by logging out', async () => {
     const { session, before } = await loseAPayment();
@@ -267,4 +365,15 @@ it.each([
 ])('knows whether a transfer had already gone through: %s (10)', async (_, id, loaded, expected) => {
   const { alreadyWentThrough } = await openTab();
   expect(alreadyWentThrough({ ...TRANSFER, id }, loaded.map((other) => ({ ...TRANSFER, id: other })))).toBe(expected);
+});
+
+it('says what happened, and how to pay again when an earlier try had already gone through (003: 1)', async () => {
+  const { announce } = await import('./components/Activity');
+  const added: Transfer = { ...TRANSFER, kind: 'TOP_UP', counterparty: null };
+  expect(announce(TRANSFER, true)).toBe(
+    'Your earlier 150.00 EGP had already gone through, so nothing more was moved. To pay again, send it once more.');
+  expect(announce(added, true)).toBe(
+    'Your earlier 150.00 EGP had already gone through, so nothing more was moved. To add more, add it once more.');
+  expect(announce(TRANSFER, false)).toBe(`Sent 150.00 EGP to ${BOB}`);
+  expect(announce(added, false)).toBe('Added 150.00 EGP');
 });
