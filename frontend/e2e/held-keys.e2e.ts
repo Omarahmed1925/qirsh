@@ -1,0 +1,176 @@
+/** A key that is held down never sends money that nobody meant to send. Runs in all three browsers. */
+import type { Locator, Page } from '@playwright/test';
+import {
+  NO_ANSWER, PAYMENT, addMoney, alreadySent, button, expect, field, fillIn, form, losing, openWallet, pay, quiet, reload,
+  says, submitButton, test, toast,
+} from './support';
+
+declare global {
+  interface Window { keydowns: [key: string, repeat: boolean][] }
+}
+
+type Key = 'Enter' | 'Space';
+
+test.use({ webgl: false });
+
+// The form relies on the browser marking a held key as repeating. Without that, these tests would prove nothing.
+test.beforeEach('the browser marks a held key as repeating', async ({ page, alice }) => {
+  await page.addInitScript(() => {
+    window.keydowns = [];
+    addEventListener('keydown', (e) => window.keydowns.push([e.code, e.repeat]), { capture: true });
+  });
+  await addMoney(alice, 200);
+  await openWallet(page, alice);
+  await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); window.keydowns = []; });
+  for (const key of ['Enter', 'Space']) {
+    for (let i = 0; i < 3; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  }
+  expect(await page.evaluate(() => window.keydowns)).toEqual([
+    ['Enter', false], ['Enter', true], ['Enter', true], ['Space', false], ['Space', true], ['Space', true],
+  ]);
+});
+
+/** Holds a key as a keyboard does: after a moment it repeats, about 30 times a second. */
+async function hold(page: Page, key: Key, until: () => Promise<unknown> = async () => {}) {
+  await page.keyboard.down(key);
+  await until();
+  await page.waitForTimeout(250);
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(33);
+  }
+  await page.keyboard.up(key);
+  await quiet(page);
+}
+/** Holds a key at least until the payment it sends has been answered, so the repeats come after that. */
+async function holdWhilePaying(page: Page, key: Key) {
+  const answer = page.waitForResponse(PAYMENT);
+  await hold(page, key, () => answer);
+}
+async function press(page: Page, key: Key) {
+  await page.keyboard.press(key);
+  await quiet(page);
+}
+async function formIsOpen(page: Page, focused: Locator) {
+  await expect(focused).toBeFocused();
+  await expect(form(page)).toBeVisible();
+  await expect(page.locator('[aria-invalid=true]')).toHaveCount(0);
+}
+async function formIsClosed(page: Page) {
+  await expect(form(page)).toHaveCount(0);
+  await expect(button(page, 'Send money')).toBeFocused();
+}
+
+for (const key of ['Enter', 'Space'] as const) {
+  test(`${key} held on "Dismiss" sends nothing, and Enter in a field then sends once`, async ({ page, keys, bob }) => {
+    await losing(page, 'the answer', () => pay(page, 2, bob));
+    await reload(page);
+    await pay(page, 2, bob);
+    await says(page, alreadySent(2));
+    const before = keys.length;
+    await fillIn(page, 3, bob);
+    await button(page, 'Dismiss').focus();
+    await hold(page, key);
+    await expect(toast(page)).toHaveCount(0);
+    expect(keys).toHaveLength(before);
+    await formIsOpen(page, field(page, 'To'));
+
+    await field(page, 'Amount').focus();
+    await press(page, 'Enter');
+    await formIsClosed(page);
+    expect(keys).toHaveLength(before + 1);
+  });
+}
+
+test('Enter held while adding money: nothing from "Dismiss", once from a field', async ({ page, keys }) => {
+  await pay(page, 1);
+  await says(page, 'Added 1.00 EGP');
+  await fillIn(page, 4);
+  await button(page, 'Dismiss').focus();
+  await hold(page, 'Enter');
+  await expect(toast(page)).toHaveCount(0);
+  expect(keys).toHaveLength(1);
+  await formIsOpen(page, field(page, 'Amount'));
+
+  await holdWhilePaying(page, 'Enter');
+  expect(keys).toHaveLength(2);
+  await formIsOpen(page, field(page, 'Amount')); // The held key pressed the button that opens the form. It's empty.
+  await expect(field(page, 'Amount')).toHaveValue('');
+});
+
+test('Enter held in a field sends once', async ({ page, keys, bob }) => {
+  await fillIn(page, 3, bob);
+  await field(page, 'Amount').focus();
+  await holdWhilePaying(page, 'Enter');
+  expect(keys).toHaveLength(1);
+  await formIsOpen(page, field(page, 'To'));
+  await expect(field(page, 'To')).toHaveValue('');
+});
+
+for (const key of ['Enter', 'Space'] as const) {
+  test(`${key} on the form's button sends once, pressed or held`, async ({ page, keys, bob }) => {
+    await fillIn(page, 3, bob);
+    await submitButton(page).focus();
+    await press(page, key);
+    await formIsClosed(page);
+    expect(keys).toHaveLength(1);
+
+    await fillIn(page, 3, bob);
+    await submitButton(page).focus();
+    if (key === 'Enter') {
+      await holdWhilePaying(page, key);
+      await formIsOpen(page, field(page, 'To'));
+    } else {
+      await hold(page, key); // A button is pressed when Space is let go, so the payment comes last.
+      await formIsClosed(page);
+    }
+    expect(keys).toHaveLength(2);
+  });
+}
+
+test('Enter held while the network is down tries once', async ({ page, keys, bob }) => {
+  await fillIn(page, 3, bob);
+  await page.route(PAYMENT, (route) => route.abort());
+  await field(page, 'Amount').focus();
+  await hold(page, 'Enter', () => says(page, NO_ANSWER));
+  expect(keys, 'from a field').toHaveLength(1);
+  await formIsOpen(page, field(page, 'Amount'));
+  await submitButton(page).focus();
+  await hold(page, 'Enter');
+  expect(keys, "from the form's button").toHaveLength(2);
+  await formIsOpen(page, submitButton(page));
+  await page.unroute(PAYMENT);
+  await press(page, 'Enter');
+  await formIsClosed(page);
+  expect(keys, 'pressed again').toHaveLength(3);
+});
+
+test('a key held on a button that opens or closes the form sends nothing', async ({ page, keys, bob }) => {
+  await fillIn(page, 3, bob);
+  await button(page, 'Cancel').focus();
+  await hold(page, 'Space');
+  await formIsClosed(page);
+  await fillIn(page, 3, bob);
+  await button(page, 'Cancel').focus();
+  await hold(page, 'Enter');
+  await formIsOpen(page, field(page, 'To')); // Opened again by the held key, and empty.
+  await button(page, 'Cancel').click();
+  await button(page, 'Send money').focus();
+  await hold(page, 'Enter');
+  await formIsOpen(page, field(page, 'To'));
+  expect(keys).toEqual([]);
+});
+
+test("Space pressed outside the form and let go on its button sends nothing", async ({ page, keys, bob }) => {
+  await fillIn(page, 3, bob);
+  await button(page, 'Log out').focus();
+  await page.keyboard.down('Space');
+  await submitButton(page).focus();
+  await page.waitForTimeout(500);
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await quiet(page);
+  expect(keys).toEqual([]);
+  await formIsOpen(page, submitButton(page));
+});
