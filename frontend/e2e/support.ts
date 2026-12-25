@@ -70,8 +70,8 @@ export const later = (address: string, time: string) =>
 
 interface Options {
   /**
-   * Whether the browser can draw the 3D card. Without it, the app shows its plain card and all else works the same. CI has
-   * no graphics card, and drawing it there takes seconds each time a page opens.
+   * Whether the browser may draw the 3D card. If not, the app shows its plain card, and all else is the same. Off in most
+   * tests, because CI has no graphics card, and drawing it there takes up to 10 seconds each time a page opens.
    */
   webgl: boolean;
 }
@@ -90,13 +90,21 @@ interface Fixtures {
   carol: Person;
 }
 
-function watch(context: BrowserContext, pageErrors: string[]) {
+async function prepare(context: BrowserContext, pageErrors: string[], webgl: boolean) {
   context.on('weberror', (e) => pageErrors.push(e.error().message));
+  if (!webgl) {
+    await context.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        return type.startsWith('webgl') ? null : Reflect.apply(getContext, this, [type, ...rest]);
+      } as typeof getContext;
+    });
+  }
   return context;
 }
 
 export const test = base.extend<Options & Fixtures>({
-  webgl: [true, { option: true }],
+  webgl: [false, { option: true }],
   books: [async ({}, use) => {
     await use();
     expect(await sql('select sum(balance) from wallets'), 'the sum of all balances').toBe('0');
@@ -106,19 +114,9 @@ export const test = base.extend<Options & Fixtures>({
     await use(errors);
     expect(errors, 'uncaught errors in the page').toEqual([]);
   }, { auto: true }],
-  context: async ({ context, pageErrors, webgl }, use) => {
-    if (!webgl) {
-      await context.addInitScript(() => {
-        const getContext = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
-          return type.startsWith('webgl') ? null : Reflect.apply(getContext, this, [type, ...rest]);
-        } as typeof getContext;
-      });
-    }
-    await use(watch(context, pageErrors));
-  },
-  otherContext: async ({ browser, pageErrors }, use) => {
-    const context = watch(await browser.newContext(), pageErrors);
+  context: async ({ context, pageErrors, webgl }, use) => use(await prepare(context, pageErrors, webgl)),
+  otherContext: async ({ browser, pageErrors, webgl }, use) => {
+    const context = await prepare(await browser.newContext(), pageErrors, webgl);
     await use(context);
     await context.close();
   },

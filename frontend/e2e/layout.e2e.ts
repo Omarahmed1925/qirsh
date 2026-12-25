@@ -74,13 +74,18 @@ test('an empty wallet with an unconfirmed payment', async ({ page, alice, bob })
   await fitsEverywhere(page, form(page));
 });
 
-test('the message about money that was already added', async ({ page, alice }) => {
-  await openWallet(page, alice);
-  await losing(page, 'the answer', () => pay(page, 100));
-  await reload(page);
-  await pay(page, 100);
-  await says(page, alreadyAdded(100));
-  await fitsEverywhere(page, toast(page));
+test.describe('with the 3D card', () => {
+  test.use({ webgl: true });
+
+  test('the message about money that was already added', async ({ page, alice }) => {
+    await openWallet(page, alice);
+    await expect(page.locator('.stage canvas')).toBeVisible();
+    await losing(page, 'the answer', () => pay(page, 100));
+    await reload(page);
+    await pay(page, 100);
+    await says(page, alreadyAdded(100));
+    await fitsEverywhere(page, toast(page));
+  });
 });
 
 test('a short message is one line on a phone, with "Dismiss" beside it', async ({ page, alice }) => {

@@ -11,8 +11,6 @@ declare global {
 
 type Key = 'Enter' | 'Space';
 
-test.use({ webgl: false });
-
 // The form relies on the browser marking a held key as repeating. Without that, these tests would prove nothing.
 test.beforeEach('the browser marks a held key as repeating', async ({ page, alice }) => {
   await page.addInitScript(() => {

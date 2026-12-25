@@ -18,15 +18,13 @@ declare global {
   }
 }
 
-test.use({ webgl: false });
-
-test.describe('with the 3D card', () => {
+test.describe('with the 3D card, if the browser can draw it', () => {
   test.use({ webgl: true });
 
   test('a new wallet opens from the email, and money can be added', async ({ page }) => {
     const email = newAddress('dina');
     await page.goto('/');
-    await expect(page.locator('.stage canvas')).toBeVisible();
+    await expect(page.locator('.stage canvas, .stage .flat-card'), 'headless Firefox on Linux has no 3D').toBeVisible();
     await field(page, 'Email').fill(email);
     await button(page, 'Email me a link').click();
     await expect(heading(page, 'Check your email')).toBeVisible();
@@ -485,7 +483,8 @@ test.describe('focus', () => {
   });
 });
 
-test.fail('an uncaught error in the page fails its test, although nothing else does', async ({ page }) => {
+// Checks the check: this passes only if the test fails.
+test.fail('expected to fail: an uncaught error in the page, although nothing else goes wrong', async ({ page }) => {
   await page.goto('/');
   const thrown = page.context().waitForEvent('weberror');
   await page.evaluate(() => { setTimeout(() => { throw new Error('on purpose'); }); });
