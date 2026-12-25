@@ -2,6 +2,7 @@ node_modules/
 dist/
 target/
 # Secrets. The repo is public.
+test-results/
 .env
 .env.*
 !.env.example

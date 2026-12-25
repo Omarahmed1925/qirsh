@@ -1,0 +1,26 @@
+# Only for `npm run e2e`, next to a developer's own containers. The image versions are those in the root compose.yaml.
+name: qirsh-e2e
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: qirsh
+      POSTGRES_USER: qirsh
+      POSTGRES_PASSWORD: qirsh
+    ports:
+      - "127.0.0.1:5634:5432"
+    # In memory, so every run starts empty and leaves nothing behind.
+    tmpfs: /var/lib/postgresql
+    healthcheck:
+      # Over TCP: while the image sets itself up, PostgreSQL only answers on its socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U qirsh"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:1226:1025"
+      - "127.0.0.1:8226:8025"
