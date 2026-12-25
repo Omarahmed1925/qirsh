@@ -28,7 +28,7 @@ export class ApiError extends Error {
 }
 
 const TOKEN = 'qirsh.token';
-const UNCONFIRMED = 'qirsh.unconfirmed';
+const UNCONFIRMED = 'qirsh.unconfirmed.';
 // Session storage: a login survives a reload and ends with the tab.
 let token = sessionStorage.getItem(TOKEN);
 let onLoginEnded = () => {};
@@ -39,15 +39,17 @@ export const session = {
     token = value;
     sessionStorage.setItem(TOKEN, value);
   },
+  /** Leaves the keys of unconfirmed payments, so repeating one after the next login can't pay twice. */
   end() {
     token = null;
     sessionStorage.removeItem(TOKEN);
-    sessionStorage.removeItem(UNCONFIRMED);
   },
   onEnded(callback: () => void) {
     onLoginEnded = callback;
   },
 };
+
+const loginChanged = () => new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
 
 async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
   let response: Response;
@@ -64,7 +66,7 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
     throw new ApiError('OFFLINE', "Can't reach Qirsh. Check your connection and try again.");
   }
   // Logged out, or logged in as someone else, while this was on its way: the answer isn't for this person.
-  if (token !== startedWith) throw new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
+  if (token !== startedWith) throw loginChanged();
   if (response.ok) return data;
   if (response.status === 401 && token) {
     session.end();
@@ -86,19 +88,57 @@ export const forgetLink = () => {
   if (linkToken() !== null) history.replaceState(null, '', location.pathname + location.search);
 };
 
+/** The account a login token belongs to. */
+const accountOf = (login: string): string =>
+  JSON.parse(atob(login.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).sub;
+
 /**
- * Pays with one key per payment (who, and how much), kept until the server confirms it. If an answer gets lost,
- * paying again is the same request, even after closing the form or reloading, so the money can't move twice.
+ * Where a payment's key is stored. Keys outlive the login and the computer may be shared, so the name is a hash that
+ * doesn't show who paid whom. `to` is null when adding money.
  */
-async function pay(payment: string, request: (key: string) => Promise<Transfer>): Promise<Transfer> {
-  const read = (): Record<string, string> => JSON.parse(sessionStorage.getItem(UNCONFIRMED) ?? '{}');
-  const key = read()[payment] ?? crypto.randomUUID();
-  sessionStorage.setItem(UNCONFIRMED, JSON.stringify({ ...read(), [payment]: key }));
+async function storageName(account: string, to: string | null, amount: number): Promise<string> {
+  const payment = new TextEncoder().encode(JSON.stringify([account, to, amount]));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', payment));
+  return UNCONFIRMED + Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** The key this payment already has, or a new one. It is always stored before it is used. */
+function keyFor(name: string): string {
+  try {
+    const known = localStorage.getItem(name);
+    if (known) return known;
+    const key = crypto.randomUUID();
+    localStorage.setItem(name, key);
+    return key;
+  } catch {
+    throw new ApiError('NOT_SAVED',
+      "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again.");
+  }
+}
+
+/**
+ * Pays with one key per payment (which account, who to, and how much), kept in this browser until the server confirms
+ * it. If an answer gets lost, paying again is the same request, even in a new tab or after logging in again, so the
+ * money can't move twice.
+ */
+async function pay(to: string | null, amount: number, request: (key: string) => Promise<Transfer>): Promise<Transfer> {
+  const login = token;
+  if (login === null) throw loginChanged();
+  const name = await storageName(accountOf(login), to, amount);
+  // The request below uses the current login, so it must still be the one this key belongs to.
+  if (token !== login) throw loginChanged();
+  const key = keyFor(name);
   const transfer = await request(key);
-  const { [payment]: _, ...rest } = read();
-  sessionStorage.setItem(UNCONFIRMED, JSON.stringify(rest));
+  // Another tab may have confirmed this payment already and started the next one. That key isn't ours to delete.
+  if (localStorage.getItem(name) === key) localStorage.removeItem(name);
   return transfer;
 }
+
+/**
+ * Whether a payment's answer is about an earlier payment, so nothing moved just now. `loaded` are the wallet's newest
+ * transfers from before paying. Ids only grow within a wallet, so a transfer made just now is above all of them.
+ */
+export const alreadyWentThrough = (transfer: Transfer, loaded: Transfer[]) => loaded.some((t) => t.id >= transfer.id);
 
 export const api = {
   /** Sends an email. The answer doesn't say whether the address already has an account. */
@@ -109,7 +149,7 @@ export const api = {
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
   topUp: (amount: number) =>
-    pay(`top-up ${amount}`, (key) => request('POST', '/wallets/me/top-up', { amount }, key)),
+    pay(null, amount, (key) => request('POST', '/wallets/me/top-up', { amount }, key)),
   send: (toEmail: string, amount: number) =>
-    pay(`${toEmail} ${amount}`, (key) => request('POST', '/transfers', { toEmail, amount }, key)),
+    pay(toEmail, amount, (key) => request('POST', '/transfers', { toEmail, amount }, key)),
 };

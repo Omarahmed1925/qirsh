@@ -1,5 +1,6 @@
 package com.qirsh;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,12 +9,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+
+import com.jayway.jsonpath.JsonPath;
 
 @IntegrationTest
 class ApiTest extends ApiTestSupport {
@@ -141,6 +148,49 @@ class ApiTest extends ApiTestSupport {
         mvc.perform(request).andExpect(status().isCreated());
         mvc.perform(request).andExpect(status().isCreated());
         mvc.perform(as(alice, get("/wallets/me"))).andExpect(jsonPath("$.balance").value(700));
+    }
+
+    /** The app keeps a payment's key across logins, so a retry can arrive with a new token while the first still runs. */
+    @Test
+    @Timeout(60)
+    void theSameTransferFromTwoLoginsAtOnceMovesMoneyOnce() throws Exception {
+        String aliceEmail = newEmail(), bobEmail = newEmail();
+        String firstLogin = register(aliceEmail);
+        String bob = register(bobEmail);
+        topUp(firstLogin, 1_000).andExpect(status().isCreated());
+        String secondLogin;
+        do { // Two logins in the same second get the same token.
+            secondLogin = accessToken(login(aliceEmail, PASSWORD).andExpect(status().isOk()));
+        } while (secondLogin.equals(firstLogin));
+
+        UUID key = UUID.randomUUID();
+        var start = new CyclicBarrier(2);
+        long first, second;
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(sendTogether(start, firstLogin, bobEmail, key));
+            var other = pool.submit(sendTogether(start, secondLogin, bobEmail, key));
+            first = one.get();
+            second = other.get();
+        }
+
+        assertThat(second).isEqualTo(first);
+        assertThat(db.queryForList(
+                "select direction || ' ' || amount from ledger_entries where transfer_id = ? order by direction",
+                String.class, first)).containsExactly("CREDIT 400", "DEBIT 400");
+        mvc.perform(as(secondLogin, get("/wallets/me"))).andExpect(jsonPath("$.balance").value(600));
+        mvc.perform(as(bob, get("/wallets/me"))).andExpect(jsonPath("$.balance").value(400));
+        mvc.perform(as(secondLogin, get("/transfers"))).andExpect(jsonPath("$.items", hasSize(2)));
+        assertThat(db.queryForObject("select sum(balance) from wallets", Long.class)).isZero();
+    }
+
+    /** Sends 400 piasters once the other one is ready too. Returns the transfer's id. */
+    private Callable<Long> sendTogether(CyclicBarrier start, String token, String toEmail, UUID key) {
+        return () -> {
+            start.await();
+            String answer = send(token, toEmail, "400", key).andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            return JsonPath.<Number>read(answer, "$.id").longValue();
+        };
     }
 
     @Test

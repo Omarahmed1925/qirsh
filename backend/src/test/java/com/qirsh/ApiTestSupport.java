@@ -68,7 +68,11 @@ abstract class ApiTestSupport {
     }
 
     ResultActions send(String token, String toEmail, String amount) throws Exception {
-        return mvc.perform(as(token, post("/transfers")).header("Idempotency-Key", UUID.randomUUID())
+        return send(token, toEmail, amount, UUID.randomUUID());
+    }
+
+    ResultActions send(String token, String toEmail, String amount, UUID key) throws Exception {
+        return mvc.perform(as(token, post("/transfers")).header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"toEmail\":\"%s\",\"amount\":%s}".formatted(toEmail, amount)));
     }

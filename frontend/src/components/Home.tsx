@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api, session, type Transfer, type Wallet } from '../api';
+import { ApiError, alreadyWentThrough, api, session, type Transfer, type Wallet } from '../api';
 import { formatAmount } from '../money';
 import { Activity } from './Activity';
 import { MoneyForm } from './MoneyForm';
@@ -108,8 +108,7 @@ export function Home({ onLoaded, onMoved }: {
       {form ? (
         <MoneyForm key={form} kind={form} balance={wallet.balance} onCancel={close} onDone={(transfer) => {
           close();
-          // A retry returns the first transfer. If it's in the list already, nothing moved just now.
-          const alreadyKnown = transfers.some((t) => t.id === transfer.id);
+          const alreadyKnown = alreadyWentThrough(transfer, transfers);
           if (!alreadyKnown) {
             // Show the result now, then let the server confirm it.
             setWallet({ ...wallet, balance: wallet.balance + (transfer.kind === 'SENT' ? -transfer.amount : transfer.amount) });
