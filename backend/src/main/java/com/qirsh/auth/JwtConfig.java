@@ -2,6 +2,7 @@ package com.qirsh.auth;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 
 import javax.crypto.SecretKey;
@@ -36,6 +37,9 @@ class JwtConfig {
     private static final Logger log = LoggerFactory.getLogger(JwtConfig.class);
     private static final int KEY_BYTES = 32;
 
+    /** The claim that says when the account's email was verified, in milliseconds. */
+    static final String VERIFIED_AT = "verified_at";
+
     @ConfigurationProperties("app.jwt")
     record JwtProperties(String secret, Duration ttl) {
     }
@@ -62,13 +66,17 @@ class JwtConfig {
     }
 
     /**
-     * Also checks, on every request, that the account is still active. Otherwise a suspended user could
-     * keep moving money until their token expires.
+     * Also checks, on every request, that the account is still active, and was verified at the moment the token
+     * says. Otherwise a suspended user could keep moving money until their token expires, and so could whoever
+     * used an account before the owner of its address took it over.
      */
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtKey, UserRepository users) {
+        // A token without the claim is refused first: a null would match the accounts that aren't verified.
         OAuth2TokenValidator<Jwt> accountIsActive = token ->
-                users.existsByIdAndStatus(Long.parseLong(token.getSubject()), UserStatus.ACTIVE)
+                token.getClaim(VERIFIED_AT) instanceof Number verifiedAt
+                        && users.existsByIdAndStatusAndEmailVerifiedAt(Long.parseLong(token.getSubject()),
+                                UserStatus.ACTIVE, Instant.ofEpochMilli(verifiedAt.longValue()))
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();

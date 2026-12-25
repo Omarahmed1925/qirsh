@@ -1,0 +1,7 @@
+# For a developer's computer. `./mvnw spring-boot:run` turns this profile on (see pom.xml); nothing else does.
+# Mailpit has no encryption. If MAIL_HOST is another computer, the API refuses to start with this profile.
+spring:
+  mail:
+    properties:
+      mail.smtp:
+        starttls.required: false

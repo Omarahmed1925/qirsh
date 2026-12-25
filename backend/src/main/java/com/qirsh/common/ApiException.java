@@ -35,10 +35,6 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, code, message);
     }
 
-    public static ApiException emailTaken() {
-        return conflict("EMAIL_TAKEN", "An account with this email already exists.");
-    }
-
     public static ApiException idempotencyKeyReused() {
         return conflict("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used for a different request.");
     }

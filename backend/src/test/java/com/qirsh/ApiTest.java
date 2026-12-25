@@ -13,22 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-
-import com.jayway.jsonpath.JsonPath;
 
 @IntegrationTest
-class ApiTest {
-
-    private static final String PASSWORD = "correct horse";
-
-    @Autowired MockMvc mvc;
-    @Autowired JdbcTemplate db;
+class ApiTest extends ApiTestSupport {
 
     /** The definition of done for phase 1. */
     @Test
@@ -82,13 +70,13 @@ class ApiTest {
     void logsInWithAnyLetterCaseAndRefusesAWrongPassword() throws Exception {
         String email = newEmail();
         register(email);
-        auth("login", email.toUpperCase(), PASSWORD).andExpect(status().isOk())
+        login(email.toUpperCase(), PASSWORD).andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty());
 
-        auth("login", email, "wrong password").andExpect(status().isUnauthorized())
+        login(email, "wrong password").andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
         // Same answer for an email that doesn't exist, so logins don't reveal who has an account.
-        auth("login", newEmail(), PASSWORD).andExpect(status().isUnauthorized())
+        login(newEmail(), PASSWORD).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
     }
 
@@ -97,7 +85,7 @@ class ApiTest {
         String email = newEmail();
         String token = register(email);
         db.update("update users set status = 'SUSPENDED' where email = ?", email);
-        auth("login", email, PASSWORD).andExpect(status().isUnauthorized())
+        login(email, PASSWORD).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
         // The login they already had stops working too.
         topUp(token, 100).andExpect(status().isUnauthorized());
@@ -106,16 +94,13 @@ class ApiTest {
 
     @Test
     void refusesBadRegistrations() throws Exception {
-        String email = newEmail();
-        register(email);
-        auth("register", email.toUpperCase(), PASSWORD).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
-        auth("register", "nope", "short").andExpect(status().isBadRequest())
+        askForLink("nope").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fields.email").isNotEmpty())
-                .andExpect(jsonPath("$.fields.password").isNotEmpty());
-        auth("register", newEmail(), "ق".repeat(40)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
+                .andExpect(jsonPath("$.fields.email").isNotEmpty());
+        askForLink("").andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.email").isNotEmpty());
+        askForLink("a.".repeat(50_000) + "@test.example").andExpect(status().isBadRequest());
+        askForLink("a".repeat(250) + "@test.example").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.email").isNotEmpty());
     }
 
     @ParameterizedTest
@@ -178,37 +163,5 @@ class ApiTest {
                 .andExpect(jsonPath("$.paths['/wallets/me/top-up'].post").exists());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
-    }
-
-    // ---------- helpers ----------
-
-    private static String newEmail() {
-        return UUID.randomUUID() + "@test.example";
-    }
-
-    private ResultActions auth(String action, String email, String password) throws Exception {
-        return mvc.perform(post("/auth/" + action).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password)));
-    }
-
-    private String register(String email) throws Exception {
-        String body = auth("register", email, PASSWORD).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(body, "$.accessToken");
-    }
-
-    private ResultActions topUp(String token, long amount) throws Exception {
-        return mvc.perform(as(token, post("/wallets/me/top-up")).header("Idempotency-Key", UUID.randomUUID())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + amount + "}"));
-    }
-
-    private ResultActions send(String token, String toEmail, String amount) throws Exception {
-        return mvc.perform(as(token, post("/transfers")).header("Idempotency-Key", UUID.randomUUID())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"toEmail\":\"%s\",\"amount\":%s}".formatted(toEmail, amount)));
-    }
-
-    private static MockHttpServletRequestBuilder as(String token, MockHttpServletRequestBuilder request) {
-        return request.header("Authorization", "Bearer " + token);
     }
 }

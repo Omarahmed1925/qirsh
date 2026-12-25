@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
   kind?: 'primary' | 'secondary' | 'quiet';
@@ -46,6 +46,17 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
       </p>
     </div>
   );
+}
+
+/** A page's title. It takes the focus when the page appears, so keyboards and screen readers start there. */
+export function Heading({ children }: { children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return <h1 ref={heading} tabIndex={-1}>{children}</h1>;
+}
+
+export function Banner({ danger = false, children }: { danger?: boolean; children: ReactNode }) {
+  return <p className={danger ? 'banner danger' : 'banner'}><AlertIcon /> <span>{children}</span></p>;
 }
 
 export const AlertIcon = () => (

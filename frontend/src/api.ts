@@ -73,9 +73,17 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
   throw new ApiError(data.code ?? 'UNKNOWN', data.detail ?? 'Something went wrong. Try again.', data.fields);
 }
 
-const enter = async (action: 'register' | 'login', email: string, password: string) => {
-  const { accessToken } = await request<{ accessToken: string }>('POST', `/auth/${action}`, { email, password });
+const enter = async (action: 'login' | 'verify', body: { password: string; email?: string; token?: string }) => {
+  const { accessToken } = await request<{ accessToken: string }>('POST', `/auth/${action}`, body);
   session.start(accessToken);
+};
+
+/** The token from an emailed link, or null if this page wasn't opened from one. */
+export const linkToken = () => /^#verify=(.*)$/.exec(location.hash)?.[1] ?? null;
+
+/** Takes the link out of the address bar and the history. */
+export const forgetLink = () => {
+  if (linkToken() !== null) history.replaceState(null, '', location.pathname + location.search);
 };
 
 /**
@@ -93,8 +101,11 @@ async function pay(payment: string, request: (key: string) => Promise<Transfer>)
 }
 
 export const api = {
-  register: (email: string, password: string) => enter('register', email, password),
-  login: (email: string, password: string) => enter('login', email, password),
+  /** Sends an email. The answer doesn't say whether the address already has an account. */
+  register: (email: string) => request<{ email: string }>('POST', '/auth/register', { email }),
+  checkLink: (token: string) => request<{ email: string }>('POST', '/auth/link', { token }),
+  verify: (token: string, password: string) => enter('verify', { token, password }),
+  login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
   topUp: (amount: number) =>

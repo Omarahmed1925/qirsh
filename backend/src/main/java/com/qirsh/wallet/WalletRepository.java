@@ -23,7 +23,8 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
     @Query("select w.id from Wallet w where w.user.id = :userId")
     Optional<Long> findIdByUserId(long userId);
 
-    @Query("select w.id from Wallet w where w.user.email = :email")
+    /** Only for a verified address. Otherwise money could go to someone who merely typed that address in. */
+    @Query("select w.id from Wallet w where w.user.email = :email and w.user.emailVerifiedAt is not null")
     Optional<Long> findIdByUserEmail(String email);
 
     @Query("select w.id from Wallet w where w.type = com.qirsh.wallet.WalletType.SYSTEM and w.currency = 'EGP'")

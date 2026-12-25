@@ -1,0 +1,79 @@
+package com.qirsh;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.jayway.jsonpath.JsonPath;
+
+/** What a person does through the API: ask for a link, use it, log in, move money. */
+abstract class ApiTestSupport {
+
+    static final String PASSWORD = "correct horse";
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired TestMailSender mail;
+
+    static String newEmail() {
+        return UUID.randomUUID() + "@test.example";
+    }
+
+    /** Asks for a link, reads the email, chooses a password. Returns the login token. */
+    String register(String email) throws Exception {
+        return accessToken(verify(linkFor(email), PASSWORD).andExpect(status().isOk()));
+    }
+
+    /** Asks for a link and returns its token from the email. */
+    String linkFor(String email) throws Exception {
+        askForLink(email).andExpect(status().isAccepted());
+        return mail.sentTo(email).getLast().token();
+    }
+
+    ResultActions askForLink(String email) throws Exception {
+        return auth("register", "{\"email\":\"%s\"}".formatted(email));
+    }
+
+    ResultActions check(String link) throws Exception {
+        return auth("link", "{\"token\":\"%s\"}".formatted(link));
+    }
+
+    ResultActions verify(String link, String password) throws Exception {
+        return auth("verify", "{\"token\":\"%s\",\"password\":\"%s\"}".formatted(link, password));
+    }
+
+    ResultActions login(String email, String password) throws Exception {
+        return auth("login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+    }
+
+    private ResultActions auth(String action, String json) throws Exception {
+        return mvc.perform(post("/auth/" + action).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    static String accessToken(ResultActions answer) throws Exception {
+        return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.accessToken");
+    }
+
+    ResultActions topUp(String token, long amount) throws Exception {
+        return mvc.perform(as(token, post("/wallets/me/top-up")).header("Idempotency-Key", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + amount + "}"));
+    }
+
+    ResultActions send(String token, String toEmail, String amount) throws Exception {
+        return mvc.perform(as(token, post("/transfers")).header("Idempotency-Key", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"toEmail\":\"%s\",\"amount\":%s}".formatted(toEmail, amount)));
+    }
+
+    static MockHttpServletRequestBuilder as(String token, MockHttpServletRequestBuilder request) {
+        return request.header("Authorization", "Bearer " + token);
+    }
+}

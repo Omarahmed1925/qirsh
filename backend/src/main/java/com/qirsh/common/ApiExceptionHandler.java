@@ -36,9 +36,6 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handle(DataIntegrityViolationException e) {
         String constraint = e.getCause() instanceof ConstraintViolationException c ? c.getConstraintName() : null;
-        if ("users_email_key".equals(constraint)) {
-            return handle(ApiException.emailTaken());
-        }
         if ("transfers_idempotency_key_key".equals(constraint)) {
             return handle(ApiException.idempotencyKeyReused());
         }

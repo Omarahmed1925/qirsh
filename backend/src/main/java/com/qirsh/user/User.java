@@ -1,5 +1,7 @@
 package com.qirsh.user;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,12 +30,21 @@ public class User {
     @Enumerated(EnumType.STRING)
     private UserStatus status = UserStatus.ACTIVE;
 
+    /** Null until the owner of this address has used an emailed link. Until then, nobody can use the account. */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     protected User() {
     }
 
-    public User(String email, String passwordHash) {
+    public User(String email) {
         this.email = email;
+    }
+
+    /** The person who can open this inbox chose a password. It replaces any password set before. */
+    public void verify(String passwordHash, Instant now) {
         this.passwordHash = passwordHash;
+        this.emailVerifiedAt = now;
     }
 
     public Long getId() {
@@ -46,6 +57,10 @@ public class User {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
     }
 
     public Role getRole() {

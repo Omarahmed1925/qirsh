@@ -16,7 +16,8 @@ class OpenApiConfig {
     OpenAPI openApi() {
         return new OpenAPI()
                 .info(new Info().title("Qirsh API").version("1").description("""
-                        Register or log in, then paste the accessToken into Authorize. \
+                        Log in, or register and use the link from the email. Then paste the accessToken into \
+                        Authorize. \
                         All amounts are whole piasters: 100 is 1 EGP."""))
                 .components(new Components().addSecuritySchemes("bearer",
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))

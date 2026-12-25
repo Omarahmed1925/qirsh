@@ -15,5 +15,12 @@ services:
       timeout: 3s
       retries: 20
 
+  # Catches every email the API sends. Read them on http://localhost:8026
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"
+
 volumes:
   qirsh-db:

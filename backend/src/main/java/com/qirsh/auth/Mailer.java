@@ -1,0 +1,112 @@
+package com.qirsh.auth;
+
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.mail.autoconfigure.MailProperties;
+import org.springframework.mail.MailException;
+import org.springframework.mail.MailParseException;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.MailSender;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.stereotype.Component;
+
+import com.qirsh.auth.Mailer.AppMailProperties;
+
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
+
+/** The emails we send. Their text never goes to the log, because a link is enough to open an account. */
+@Component
+@EnableConfigurationProperties(AppMailProperties.class)
+class Mailer {
+
+    private static final Set<String> THIS_COMPUTER = Set.of("127.0.0.1", "localhost", "::1");
+
+    /** What a mail server's answer starts with when it refuses something, such as 550. */
+    private static final Pattern REPLY_CODE = Pattern.compile("[45]\\d\\d\\b");
+
+    @ConfigurationProperties("app.mail")
+    record AppMailProperties(String from, String appUrl) {
+    }
+
+    private final MailSender sender;
+    private final AppMailProperties properties;
+
+    Mailer(MailSender sender, MailProperties smtp, AppMailProperties properties) {
+        boolean encrypted = Boolean.parseBoolean(smtp.getProperties().get("mail.smtp.starttls.required"));
+        if (!encrypted && !THIS_COMPUTER.contains(smtp.getHost())) {
+            throw new IllegalStateException("Emails to " + smtp.getHost() + " must be encrypted. The 'local' "
+                    + "profile turns that off, and is only for a mail server on this computer.");
+        }
+        this.sender = sender;
+        this.properties = properties;
+    }
+
+    void sendLink(String to, String token) {
+        // After the #, so browsers don't send the token to any server and it stays out of access logs.
+        send(to, "Open your Qirsh wallet", """
+                Open this link to choose a password and open your wallet:
+
+                %s/#verify=%s
+
+                The link works for 24 hours, and only once.
+
+                If you didn't ask for this, ignore this email.
+                """.formatted(properties.appUrl(), token));
+    }
+
+    void sendAlreadyHasWallet(String to) {
+        send(to, "You already have a Qirsh wallet", """
+                You already have a wallet. Log in.
+
+                %s
+
+                If you didn't ask for this, ignore this email. Nothing about your account has changed.
+                """.formatted(properties.appUrl()));
+    }
+
+    /**
+     * What went wrong, for the log: the kind of error, and the mail server's reply code if it gave one. Never the
+     * message, because mail servers repeat the address and even the text in it.
+     */
+    static String describe(MailException e) {
+        Throwable cause = e instanceof MailSendException failed && failed.getMessageExceptions().length > 0
+                ? failed.getMessageExceptions()[0] : e.getCause();
+        var description = new StringBuilder(e.getClass().getSimpleName());
+        for (; cause != null; cause = cause.getCause()) {
+            description.append(", ").append(cause.getClass().getSimpleName());
+            Matcher reply = REPLY_CODE.matcher(String.valueOf(cause.getMessage()));
+            if (reply.lookingAt()) {
+                description.append(' ').append(reply.group());
+            }
+        }
+        return description.toString();
+    }
+
+    private void send(String to, String subject, String text) {
+        requireSameAddress(to);
+        var message = new SimpleMailMessage();
+        message.setFrom(properties.from());
+        message.setTo(to);
+        message.setSubject(subject);
+        message.setText(text);
+        sender.send(message);
+    }
+
+    /** The mail library parses the address again. If it reads anything but this one address, nothing is sent. */
+    private static void requireSameAddress(String address) {
+        try {
+            InternetAddress[] parsed = InternetAddress.parse(address);
+            if (parsed.length == 1 && address.equals(parsed[0].getAddress()) && address.equals(parsed[0].toString())) {
+                return;
+            }
+        } catch (AddressException e) {
+            // Its message holds the address, so it isn't passed on.
+        }
+        throw new MailParseException("The mail library reads this address differently");
+    }
+}

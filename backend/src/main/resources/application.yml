@@ -14,6 +14,22 @@ spring:
     deserialization:
       # Without this, an amount of 10.75 is silently cut to 10.
       accept-float-as-int: false
+  mail:
+    # Plain SMTP, so any provider works. By default it goes to Mailpit from compose.yaml.
+    host: ${MAIL_HOST:127.0.0.1}
+    port: ${MAIL_PORT:1026}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        # A link in an email is enough to open an account, so nothing is sent without encryption. Only
+        # application-local.yml turns this off.
+        starttls.required: true
+        ssl.checkserveridentity: true
+        # Without these, a mail server that doesn't answer would hold the request forever.
+        connectiontimeout: 5000
+        timeout: 5000
+        writetimeout: 5000
 
 server:
   port: ${PORT:8085}
@@ -23,9 +39,17 @@ app:
     # Base64, at least 32 bytes. Left empty, a random key is made at startup and logins end on restart.
     secret: ${JWT_SECRET:}
     ttl: 1h
+  mail:
+    from: ${MAIL_FROM:Qirsh <no-reply@qirsh.example>}
+    # Where links in emails point, without a slash at the end. Never taken from the request: a forged
+    # Host header would send the link's token to someone else's site.
+    app-url: ${APP_URL:http://localhost:5173}
 
 management:
   endpoints:
     web:
       exposure:
         include: health
+  health:
+    mail:
+      enabled: false   # a mail server that is down must not take the whole API out of service

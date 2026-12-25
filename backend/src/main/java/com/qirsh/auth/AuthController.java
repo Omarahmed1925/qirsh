@@ -16,8 +16,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @RestController
@@ -28,10 +28,31 @@ class AuthController {
 
     private static final int BCRYPT_MAX_BYTES = 72;
 
+    /**
+     * Only plain ASCII addresses. Anything fancier, such as quotes or letters that look alike, could be read as
+     * one address here and as another by a mail library or server. Then a link would go to the wrong inbox.
+     * Empty is allowed, because @NotBlank has a better message for it.
+     */
+    private static final String PLAIN_EMAIL = "|" + "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]{1,64}"
+            + "(\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]{1,64}){0,32}" + "@[A-Za-z0-9-]{1,63}(\\.[A-Za-z0-9-]{1,63}){1,126}";
+
     record RegisterRequest(
             @NotBlank(message = "Enter your email.")
-            @Email(message = "This doesn't look like an email address.")
-            @Size(max = 254, message = "This email is too long.") String email,
+            @Pattern(regexp = PLAIN_EMAIL, message = "Enter one plain email address, like name@example.com. "
+                    + "It can't have spaces, commas, quotes or accents.")
+            @Size(max = 254, message = "This email is too long.") String email) {
+    }
+
+    record EmailSent(String email) {
+    }
+
+    record LinkRequest(String token) {
+    }
+
+    record LinkResponse(String email) {
+    }
+
+    record VerifyRequest(String token,
             @NotBlank(message = "Choose a password.")
             @Size(min = 8, message = "Use at least 8 characters.") String password) {
     }
@@ -48,14 +69,27 @@ class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create an account and its wallet, and log in")
-    Token register(@Valid @RequestBody RegisterRequest request) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Email a link that opens an account",
+            description = "The answer is the same whether or not the address already has an account.")
+    EmailSent register(@Valid @RequestBody RegisterRequest request) {
+        return new EmailSent(auth.register(request.email()));
+    }
+
+    @PostMapping("/link")
+    @Operation(summary = "See which address a link is for", description = "Doesn't use the link up.")
+    LinkResponse link(@RequestBody LinkRequest request) {
+        return new LinkResponse(auth.checkLink(request.token()));
+    }
+
+    @PostMapping("/verify")
+    @Operation(summary = "Use a link: choose a password, open the account and its wallet, and log in")
+    Token verify(@Valid @RequestBody VerifyRequest request) {
         // BCrypt ignores everything after 72 bytes. A character can take up to 4 bytes, so count bytes.
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw ApiException.badRequest("PASSWORD_TOO_LONG", "This password is too long. Use a shorter one.");
         }
-        return auth.register(request.email(), request.password());
+        return auth.verify(request.token(), request.password());
     }
 
     @PostMapping("/login")
