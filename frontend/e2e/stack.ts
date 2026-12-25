@@ -131,7 +131,11 @@ export default async function start() {
     servers.push(app);
     await untilUp('app', APP, app);
   } catch (error) {
-    stop();
+    try {
+      stop();
+    } catch {
+      // Without Docker, stopping fails too. What went wrong first says more.
+    }
     throw error;
   }
   return stop;
