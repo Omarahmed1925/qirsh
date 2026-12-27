@@ -38,6 +38,8 @@ export function App() {
   const [link, setLink] = useState(openLink); // before loggedIn, which it can end
   const [loggedIn, setLoggedIn] = useState(session.exists);
   const [atAdmin, setAtAdmin] = useState(() => location.hash === ADMIN);
+  /** The person just logged in or opened the wallet: no reload, and no other page in between. */
+  const [entered, setEntered] = useState(false);
   const [entry, setEntry] = useState<Entry>('register');
   const [notice, setNotice] = useState<string | null>(null);
   const [draftEmail, setDraftEmail] = useState('');
@@ -70,6 +72,7 @@ export function App() {
       if (token !== null) leave(null);
       setLink(token);
       setAtAdmin(location.hash === ADMIN);
+      setEntered(false);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -85,6 +88,7 @@ export function App() {
     setLink(null);
     setNotice(null);
     setLoggedIn(true);
+    setEntered(true);
     setEvent({ id: nextId(), type: 'welcome' });
   }
 
@@ -140,22 +144,25 @@ export function App() {
           <ThemeButton />
           {loggedIn && <Button kind="quiet" onClick={() => leave(null)}>Log out</Button>}
         </header>
-        <main>
-          {adminPage
-            ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
-                onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
-            : loggedIn
-            ? <Home onLoaded={onLoaded} onMoved={onMoved} message={inPageToast} />
-            : link !== null
-              ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
-                  forgetLink();
-                  setLink(null);
-                  setEntry(to);
-                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('main input')?.focus());
-                }} />
-              : <Auth start={entry} notice={notice} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
-        </main>
-        <Toast message={toast?.stays ? null : toast} onDone={closeToast} />
+        {/* The message that passes sticks to this box, so it never covers the header. */}
+        <div className="below-header">
+          <main>
+            {adminPage
+              ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
+                  onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
+              : loggedIn
+              ? <Home entered={entered} onLoaded={onLoaded} onMoved={onMoved} message={inPageToast} />
+              : link !== null
+                ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
+                    forgetLink();
+                    setLink(null);
+                    setEntry(to);
+                    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('main input')?.focus());
+                  }} />
+                : <Auth start={entry} notice={notice} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
+          </main>
+          <Toast message={toast?.stays ? null : toast} onDone={closeToast} />
+        </div>
       </div>
     </div>
   );

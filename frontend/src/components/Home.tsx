@@ -32,7 +32,9 @@ function Balance({ piasters }: { piasters: number }) {
   );
 }
 
-export function Home({ message, onLoaded, onMoved }: {
+export function Home({ entered, message, onLoaded, onMoved }: {
+  /** The person just logged in or opened the wallet, and didn't reload the page. */
+  entered: boolean;
   /** Sits above the buttons and the form, so it's seen and covers neither. */
   message: ReactNode;
   onLoaded: (wallet: Wallet, transfers: Transfer[]) => void;
@@ -49,6 +51,9 @@ export function Home({ message, onLoaded, onMoved }: {
   const topUpButton = useRef<HTMLButtonElement>(null);
   /** The form that was just closed. Its button takes the focus. */
   const closed = useRef<typeof form>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  /** The button that was pressed is gone, so the title takes the focus when the wallet appears or fails to. */
+  const takeFocus = useRef(entered);
 
   const load = useCallback(async () => {
     setFailure(null);
@@ -100,12 +105,20 @@ export function Home({ message, onLoaded, onMoved }: {
     (opener.current?.disabled ? topUpButton : opener).current?.focus();
   }, [form]);
 
+  const loaded = wallet !== null;
+  useLayoutEffect(() => {
+    if (!takeFocus.current || !title.current) return;
+    if (document.activeElement === document.body) title.current.focus();
+    if (loaded) takeFocus.current = false;
+  }, [loaded, failure]);
+
   if (!wallet && failure) {
     return (
-      <div className="failed" role="alert">
-        <h1>Your wallet didn't load</h1>
-        <p>{failure}</p>
-        <Button onClick={load}>Try again</Button>
+      <div className="failed">
+        <AlertIcon />
+        <h1 ref={title} tabIndex={-1}>Your wallet didn't load</h1>
+        <p role="alert">{failure}</p>
+        <Button onClick={() => { takeFocus.current = true; void load(); }}>Try again</Button>
       </div>
     );
   }
@@ -117,7 +130,7 @@ export function Home({ message, onLoaded, onMoved }: {
   const canSend = !frozen && (!empty || hasUnconfirmed());
   return (
     <>
-      <h1 className="balance-label">Your balance</h1>
+      <h1 className="balance-label" ref={title} tabIndex={-1}>Your balance</h1>
       <Balance piasters={wallet.balance} />
       {failure && <p className="banner danger" role="alert"><AlertIcon /> This may be out of date. {failure}</p>}
       {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so money can't move in or out.</p>}

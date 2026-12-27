@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import type { Entry } from './LinkPage';
-import { Banner, Button, DoneIcon, Field, Heading } from './ui';
+import { Banner, Button, Field, Heading, Outcome } from './ui';
 
 type Errors = { email?: string; password?: string; form?: string };
 
@@ -38,13 +38,15 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
   async function run(what: 'form' | 'link', action: () => Promise<void>) {
     if (busy) return;
     setBusy(what);
-    setErrors({});
     try {
       await action();
+      setErrors({});
     } catch (error) {
       const { code, message, fields } = error as ApiError;
-      if (code === 'EMAIL_NOT_VERIFIED') setUnverified(email.trim());
-      else if (Object.keys(fields).length) show(fields);
+      if (code === 'EMAIL_NOT_VERIFIED') {
+        setUnverified(email.trim());
+        setErrors({});
+      } else if (Object.keys(fields).length) show(fields);
       else show({ form: message });
     }
     setBusy(null);
@@ -95,7 +97,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
       <p className="lede">
         {registering ? 'Hold money and send it to anyone who has a Qirsh account.' : 'Your money is where you left it.'}
       </p>
-      {notice && !errors.form && !unverified && <Banner>{notice}</Banner>}
+      {notice && <Banner>{notice}</Banner>}
       <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" ref={emailInput}
         value={email} error={errors.email} hint={registering ? "We'll send a link to check that it's yours." : undefined}
         onValue={(v) => { onEmail(v); change(v, password); }} />
@@ -103,15 +105,6 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
         <Field label="Password" name="password" type="password" autoComplete="current-password"
           ref={passwordInput} value={password} error={errors.password}
           onValue={(v) => { setPassword(v); change(email, v); }} />
-      )}
-      <div role="alert">
-        {errors.form && <Banner danger>{errors.form}</Banner>}
-        {unverified && !errors.form && (
-          <Banner>We need to check that this email is yours. Open the link we send you, then choose a new password.</Banner>
-        )}
-      </div>
-      {unverified && (
-        <Button busy={busy === 'link'} busyLabel="Sending" onClick={() => void run('link', sendLink)}>Email me a link</Button>
       )}
       <Button type="submit" kind={unverified ? 'secondary' : 'primary'} busy={busy === 'form'}
         busyLabel={registering ? 'Sending' : 'Logging in'}>
@@ -123,6 +116,13 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
           {registering ? 'Log in' : 'Open a wallet'}
         </button>
       </p>
+      <div className="outcomes">
+        <Outcome waiting={busy === 'form'}
+          text={unverified && 'We need to check that this email is yours. Open the link we send you, then choose a new password.'}>
+          <Button busy={busy === 'link'} busyLabel="Sending" onClick={() => void run('link', sendLink)}>Email me a link</Button>
+        </Outcome>
+        <Outcome kind="danger" waiting={busy !== null} text={errors.form} />
+      </div>
     </form>
   );
 }
@@ -136,12 +136,12 @@ function CheckEmail({ email, onChange }: { email: string; onChange: () => void }
   async function sendAgain() {
     if (busy) return;
     setBusy(true);
-    setSentAgain(false);
-    setError(null);
     try {
       await api.register(email);
       setSentAgain(true);
+      setError(null);
     } catch (e) {
+      setSentAgain(false);
       setError((e as ApiError).message);
     }
     setBusy(false);
@@ -152,13 +152,13 @@ function CheckEmail({ email, onChange }: { email: string; onChange: () => void }
       <Heading>Check your email</Heading>
       <p>We sent an email to <b>{email}</b>. Open the link in it to continue. The link works for 24 hours.</p>
       <p className="lede">Can't find it? Look in your spam folder.</p>
-      <div>
-        <div role="status">{sentAgain && <p className="banner"><DoneIcon /> <span>We sent it again.</span></p>}</div>
-        <div role="alert">{error && <Banner danger>{error}</Banner>}</div>
-      </div>
       <div className="row">
         <Button kind="secondary" busy={busy} busyLabel="Sending" onClick={sendAgain}>Send it again</Button>
         <Button kind="quiet" onClick={onChange}>Use a different email</Button>
+      </div>
+      <div className="outcomes">
+        <Outcome kind="done" waiting={busy} text={sentAgain && 'We sent it again.'} />
+        <Outcome kind="danger" waiting={busy} text={error} />
       </div>
     </div>
   );

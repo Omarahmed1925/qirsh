@@ -33,13 +33,31 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
   inputMode?: 'decimal' | 'email';
 }) {
   const id = useId();
+  const [shown, setShown] = useState(false);
+  const reveal = useRef<HTMLButtonElement>(null);
+  const isPassword = rest.type === 'password';
+
+  // Hidden again before it's sent, so browsers still see a password field and nobody reads it while they wait.
+  useEffect(() => {
+    const form = reveal.current?.form;
+    const hide = () => setShown(false);
+    form?.addEventListener('submit', hide);
+    return () => form?.removeEventListener('submit', hide);
+  }, [isPassword]);
+
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="input" data-invalid={!!error}>
         <input id={id} ref={ref} aria-invalid={!!error} aria-describedby={`${id}-note`}
-          onChange={(e) => onValue(e.target.value)} {...rest} />
+          onChange={(e) => onValue(e.target.value)} {...rest}
+          {...(isPassword && { type: shown ? 'text' : 'password', spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' })} />
         {suffix && <span aria-hidden="true">{suffix}</span>}
+        {isPassword && (
+          <button ref={reveal} type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
+            {shown ? 'Hide' : 'Show'}
+          </button>
+        )}
       </div>
       <p id={`${id}-note`} className={error ? 'note error' : 'note'}>
         {error ? <><AlertIcon /> {error}</> : hint}
@@ -55,8 +73,35 @@ export function Heading({ children }: { children: ReactNode }) {
   return <h1 ref={heading} tabIndex={-1}>{children}</h1>;
 }
 
-export function Banner({ danger = false, children }: { danger?: boolean; children: ReactNode }) {
-  return <p className={danger ? 'banner danger' : 'banner'}><AlertIcon /> <span>{children}</span></p>;
+export function Banner({ kind, children }: { kind?: 'danger' | 'done'; children: ReactNode }) {
+  return (
+    <p className={kind === 'danger' ? 'banner danger' : 'banner'}>
+      {kind === 'done' ? <DoneIcon /> : <AlertIcon />} <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * What came of the last try. It goes below everything else on the page, so no button moves, and scrolls into view.
+ * While the next try is `waiting` for its answer the old message is hidden but keeps its place. `children` is what the
+ * person can do about it. The region is always there, so it gets announced.
+ */
+export function Outcome({ kind, text, waiting, children }: {
+  kind?: 'danger' | 'done';
+  text: string | null | undefined | false;
+  waiting: boolean;
+  children?: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (text && !waiting) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [text, waiting]);
+  return (
+    <div className="outcome" ref={box}>
+      <div role={kind === 'done' ? 'status' : 'alert'} data-waiting={waiting}>{text && <Banner kind={kind}>{text}</Banner>}</div>
+      {text && children}
+    </div>
+  );
 }
 
 export const AlertIcon = () => (
@@ -70,6 +115,16 @@ export const DoneIcon = () => (
     <path d="m4 10.5 4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+/**
+ * An email goes to the next line whole. Only one that is wider than the line breaks, after the "@" if that's enough. The
+ * text around it stays in one piece, for screen readers.
+ */
+export const breakable = (text: string) => text.split(/(\S+@\S+)/).map((part, i) => {
+  if (i % 2 === 0) return part;
+  const [name, domain] = part.split('@');
+  return <span key={i} className="email">{name}@<wbr />{domain}</span>;
+});
 
 /**
  * `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. `failed` means that
@@ -103,16 +158,18 @@ export function Toast({ message, inPage = false, onDone }: {
     return () => clearTimeout(timer);
   }, [message, close]);
 
-  // After the focus has moved, because that can scroll the page.
+  // After the focus has moved, because that can scroll the page. A message that passes sticks to the bottom of the
+  // screen, unless the header leaves too little room for it.
   useEffect(() => {
-    if (message && inPage) region.current?.scrollIntoView({ block: 'nearest' });
+    const box = region.current!;
+    if (message && (inPage || box.getBoundingClientRect().bottom > innerHeight)) box.scrollIntoView({ block: 'nearest' });
   }, [message, inPage]);
 
   return (
     <div className={inPage ? 'toast-in-page' : 'toast-region'} role="status" ref={region}>
       {message && (
         <div className="toast" key={message.id}>
-          <p>{message.failed ? <AlertIcon /> : <DoneIcon />}<span>{message.text}</span></p>
+          <p>{message.failed ? <AlertIcon /> : <DoneIcon />}<span>{breakable(message.text)}</span></p>
           {/* Pressing the mouse here leaves the focus where it was. */}
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label="Dismiss">
             <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>

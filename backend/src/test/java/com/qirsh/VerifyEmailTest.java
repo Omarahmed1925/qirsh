@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -275,6 +276,62 @@ class VerifyEmailTest extends ApiTestSupport {
         askForLink(email).andExpect(status().isAccepted());
     }
 
+    /** The wait is the same whether or not the address has an account, and waiting that long always works. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void saysToWaitAMinuteAndThenSendsAgain(boolean hasAccount) throws Exception {
+        String email = newEmail();
+        if (hasAccount) {
+            register(email);
+            db.update("delete from sent_emails where email = ?", email);
+        }
+        askForLink(email).andExpect(status().isAccepted());
+
+        int seconds = assertHasToWait(email, "1 minute");
+        assertThat(seconds).isBetween(1, 60);
+
+        letTimePass(email, Duration.ofSeconds(seconds));
+        askForLink(email).andExpect(status().isAccepted());
+    }
+
+    /** The daily limit is the longer wait here. */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void saysHowLongUntilTheOldestOfFiveEmailsIsADayOld(boolean hasAccount) throws Exception {
+        String email = newEmail();
+        if (hasAccount) {
+            register(email);
+            db.update("delete from sent_emails where email = ?", email);
+        }
+        askForLink(email).andExpect(status().isAccepted());
+        for (int i = 2; i <= 5; i++) {
+            letTimePass(email, Duration.ofSeconds(61));
+            askForLink(email).andExpect(status().isAccepted());
+        }
+        // The oldest is 4 minutes and 4 seconds old. The last one is new, but its minute is the shorter wait.
+        assertThat(assertHasToWait(email, "24 hours")).isBetween(86_400 - 244 - 60, 86_400 - 244);
+
+        db.update("""
+                update sent_emails set sent_at = now() - interval '23 hours 5 minutes'
+                where id = (select min(id) from sent_emails where email = ?)""", email);
+        int seconds = assertHasToWait(email, "55 minutes");
+        assertThat(seconds).isBetween(55 * 60 - 60, 55 * 60);
+
+        letTimePass(email, Duration.ofSeconds(seconds));
+        askForLink(email).andExpect(status().isAccepted());
+    }
+
+    /** The other kinds of error: ours, Spring's, a failed validation, and a missing login. */
+    @Test
+    void otherErrorsDontSayHowLongToWait() throws Exception {
+        for (ResultActions answer : List.of(login(newEmail(), PASSWORD), check("unknown"), askForLink("not an email"),
+                mvc.perform(get("/auth/register")), mvc.perform(get("/wallets/me")))) {
+            answer.andExpect(status().is4xxClientError()).andExpect(jsonPath("$.code").exists())
+                    .andExpect(jsonPath("$.retryAfterSeconds").doesNotExist())
+                    .andExpect(header().doesNotExist("Retry-After"));
+        }
+    }
+
     /** 12 */
     @Test
     void saysSoWhenTheMailServerRefuses() throws Exception {
@@ -425,6 +482,18 @@ class VerifyEmailTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.code").value("EMAIL_NOT_SENT"));
         mail.keepEmails();
         verify(linkFor(email), PASSWORD).andExpect(status().isOk());
+    }
+
+    /** Asks for a link and is told to wait. Returns the seconds the answer gives. */
+    private int assertHasToWait(String email, String wait) throws Exception {
+        var answer = askForLink(email).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_EMAILS"))
+                .andExpect(jsonPath("$.detail").value(
+                        "We already sent an email. Check your inbox and spam, or try again in " + wait + "."))
+                .andReturn().getResponse();
+        int seconds = JsonPath.read(answer.getContentAsString(), "$.retryAfterSeconds");
+        assertThat(answer.getHeader("Retry-After")).isEqualTo(String.valueOf(seconds));
+        return seconds;
     }
 
     /** Moves everything sent to this address into the past, as if time had passed. */

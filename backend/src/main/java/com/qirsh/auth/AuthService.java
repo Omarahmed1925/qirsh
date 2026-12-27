@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.qirsh.auth.JwtConfig.JwtProperties;
 import com.qirsh.common.ApiException;
+import com.qirsh.common.WaitTime;
 import com.qirsh.user.User;
 import com.qirsh.user.UserRepository;
 import com.qirsh.wallet.Wallet;
@@ -41,6 +43,7 @@ public class AuthService {
 
     private static final Duration LINK_WORKS_FOR = Duration.ofHours(24);
     private static final Duration BETWEEN_EMAILS = Duration.ofMinutes(1);
+    private static final Duration A_DAY = Duration.ofDays(1);
     private static final int EMAILS_PER_DAY = 5;
     private static final int TOKEN_BYTES = 32;
 
@@ -100,11 +103,19 @@ public class AuthService {
     private SentEmail recordEmail(String address, String token) {
         emails.lockAddress(address);
         Instant now = Instant.now();
-        var today = emails.findByEmailAndSentAtAfter(address, now.minus(Duration.ofDays(1)));
-        if (today.size() >= EMAILS_PER_DAY
-                || today.stream().anyMatch(e -> e.getSentAt().isAfter(now.minus(BETWEEN_EMAILS)))) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_EMAILS",
-                    "We already sent an email. Check your inbox and spam, or try again later.");
+        List<Instant> today = emails.findByEmailAndSentAtAfter(address, now.minus(A_DAY)).stream()
+                .map(SentEmail::getSentAt).sorted().toList();
+        // The next email may go out a minute after the last one, and once fewer than five are from the last 24 hours.
+        Instant next = today.isEmpty() ? now : today.getLast().plus(BETWEEN_EMAILS);
+        if (today.size() >= EMAILS_PER_DAY) {
+            Instant roomAgain = today.get(today.size() - EMAILS_PER_DAY).plus(A_DAY);
+            next = roomAgain.isAfter(next) ? roomAgain : next;
+        }
+        if (next.isAfter(now)) {
+            Duration wait = Duration.between(now, next);
+            throw ApiException.tooManyRequests("TOO_MANY_EMAILS",
+                    "We already sent an email. Check your inbox and spam, or try again in " + WaitTime.inWords(wait) + ".",
+                    WaitTime.seconds(wait));
         }
         boolean hasAccount = users.existsByEmailAndEmailVerifiedAtIsNotNull(address);
         return emails.save(new SentEmail(address, hasAccount ? null : hash(token), now));

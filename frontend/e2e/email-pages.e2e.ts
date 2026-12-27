@@ -108,7 +108,7 @@ test('logging in before the address was checked sends a link, and it can be sent
 test('asking for emails too often', async ({ page }) => {
   await newLink(page, newAddress('often'));
   await button(page, 'Send it again').click();
-  await says(page, 'We already sent an email. Check your inbox and spam, or try again later.');
+  await says(page, 'We already sent an email. Check your inbox and spam, or try again in 1 minute.');
   await fitsEverywhere(page);
   await button(page, 'Use a different email').click();
   await expect(heading(page, 'Open your wallet')).toBeVisible();

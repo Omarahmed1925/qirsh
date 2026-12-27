@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
-import { Banner, Button, Field, Heading } from './ui';
+import { AlertIcon, Button, DoneIcon, Field, Heading, Outcome } from './ui';
 
 export type Entry = 'register' | 'login';
 
@@ -61,7 +61,6 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
     const problem = check(password);
     if (problem) return show({ password: problem });
     setBusy(true);
-    setErrors({});
     try {
       await api.verify(token, password);
       onEnter();
@@ -77,14 +76,18 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
 
   if (state.step === 'checking') {
     return (
-      <div className="skeleton" role="status" aria-label="Checking your link">
-        <i className="tall" /><i /><i className="buttons" />
+      // The shapes of the form below, so nothing moves when it arrives.
+      <div className="auth skeleton" role="status" aria-label="Checking your link">
+        <i className="title" /><i className="line lede" />
+        <div className="field"><i className="line" /><i className="input" /><i className="note" /></div>
+        <i className="button" />
       </div>
     );
   }
   if (state.step === 'failed') {
     return (
       <div className="failed">
+        <AlertIcon />
         <Heading>We couldn't check your link</Heading>
         <p role="alert">{state.message}</p>
         <Button onClick={load}>Try again</Button>
@@ -94,7 +97,9 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   if (state.step === 'dead-end') {
     const { title, text, next, action } = DEAD_ENDS[state.code]!;
     return (
-      <div className="failed">
+      // A used link is good news: its wallet is open.
+      <div className={state.code === 'LINK_USED' ? 'failed fine' : 'failed'}>
+        {state.code === 'LINK_USED' ? <DoneIcon /> : <AlertIcon />}
         <Heading>{title}</Heading>
         <p>{text}</p>
         <Button onClick={() => onLeave(next)}>{action}</Button>
@@ -110,8 +115,8 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
       <Field label="Password" name="password" type="password" autoComplete="new-password" ref={input}
         value={password} error={errors.password} hint="At least 8 characters."
         onValue={(v) => { setPassword(v); if (checked) setErrors({ password: check(v) }); }} />
-      <div role="alert">{errors.form && <Banner danger>{errors.form}</Banner>}</div>
       <Button type="submit" busy={busy} busyLabel="Opening your wallet">Open wallet</Button>
+      <div className="outcomes"><Outcome kind="danger" waiting={busy} text={errors.form} /></div>
     </form>
   );
 }

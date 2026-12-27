@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { ApiError, api, session, type AdminTransfer } from '../api';
 import { formatAmount } from '../money';
-import { AlertIcon, Button, DoneIcon, Field } from './ui';
+import { AlertIcon, Button, DoneIcon, Field, breakable } from './ui';
 
 const egp = (t: AdminTransfer) => `${formatAmount(t.amount)} EGP`;
 
@@ -31,12 +31,6 @@ const time = new Intl.DateTimeFormat('en-GB', {
 });
 /** "pm" never goes to a line of its own. */
 const shownTime = (iso: string) => time.format(new Date(iso)).replace(/\s(?=[ap]m$)/, '\u00a0');
-
-/** An email goes to the next line whole. Only one that is wider than the line breaks, after the "@" if that's enough. */
-const breakable = (text: string) => text.split(' ').map((word, i) => {
-  const [name, domain] = word.split('@');
-  return <Fragment key={i}>{i > 0 && ' '}{domain ? <span className="email">{name}@<wbr />{domain}</span> : word}</Fragment>;
-});
 
 export function AdminTransfers({ onDone, onFailed }: {
   onDone: (message: string) => void;

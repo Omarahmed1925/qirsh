@@ -2,6 +2,10 @@
 body, h1, h2, h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 
+/* Room for the scrollbar on every page, so a message that makes the page longer doesn't push the buttons sideways. The
+   narrow layout is nearly always longer than the screen, and phones draw the scrollbar over the page. */
+@media (min-width: 56.01rem) { html { scrollbar-gutter: stable; } }
+
 body {
   background: var(--page);
   color: var(--ink);
@@ -19,6 +23,7 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 1.15em; height: 1.15em; flex: none; }
+.email { display: inline-block; max-width: 100%; } /* see breakable in ui.tsx */
 
 /* ---------- layout ---------- */
 
@@ -49,7 +54,8 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 .side { display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
 .side > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1); min-height: var(--target); margin-inline-end: calc(-1 * var(--s3)); }
 .account { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.side > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s8), 9vh, 7rem); }
+.below-header { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.below-header > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s8), 9vh, 7rem); }
 
 /* ---------- controls ---------- */
 
@@ -91,9 +97,12 @@ h2 { font-size: var(--text-l); font-weight: 680; }
   border-radius: var(--radius-control);
   background: var(--raised);
 }
-.input:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
+.input:has(input:focus) { outline: 3px solid var(--focus); outline-offset: 1px; }
 .input[data-invalid='true'] { border-color: var(--danger); }
 .input input { flex: 1; min-width: 0; align-self: stretch; padding: 0 var(--s4); border: 0; border-radius: inherit; background: none; outline: 0; }
+.input button { align-self: stretch; min-width: var(--target); padding: 0 var(--s3); border: 0; border-radius: inherit; background: none; font-weight: 640; cursor: pointer; }
+.input button:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+.input input::-ms-reveal { display: none; } /* Edge has a "show" button of its own. */
 .input span { padding-inline-end: var(--s4); color: var(--ink-2); }
 .input input[name='amount'] { font-size: var(--text-l); font-weight: 600; font-stretch: 115%; font-variant-numeric: tabular-nums; }
 .note { display: flex; gap: var(--s1); min-height: 1.5em; font-size: var(--text-s); color: var(--ink-2); }
@@ -112,6 +121,12 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 .auth .lede { color: var(--ink-2); margin: calc(-1 * var(--s2)) 0 var(--s3); }
 .auth .button, .money-form .row { margin-top: var(--s2); }
 .auth b { overflow-wrap: anywhere; }
+/* Takes no room until there is a message, not even the gap above it. */
+.auth .outcomes { display: grid; margin-top: calc(-1 * var(--s4)); }
+.outcome { scroll-margin-block: var(--s4); }
+.outcome .banner { margin-top: var(--s4); }
+.outcome .button { width: 100%; margin-top: var(--s4); }
+.outcome [data-waiting='true'] { visibility: hidden; }
 
 /* ---------- wallet ---------- */
 
@@ -142,6 +157,8 @@ main > .banner { margin-bottom: var(--s6); }
 .older { display: grid; justify-items: start; gap: var(--s2); margin-top: var(--s6); }
 
 .failed { display: grid; justify-items: start; gap: var(--s4); }
+.failed > .icon { width: var(--s8); height: var(--s8); color: var(--danger); }
+.failed.fine > .icon { color: var(--primary); }
 
 /* ---------- admin ---------- */
 
@@ -152,7 +169,6 @@ main > .banner { margin-bottom: var(--s6); }
 .find .field { flex: 1 1 14rem; }
 .transfers .failed, .transfers .skeleton { margin-top: var(--s6); }
 .transfers li { margin-top: var(--s4); }
-.transfers .email { display: inline-block; max-width: 100%; }
 .transfers .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--s4); }
 .transfers .when, .status { min-width: 0; font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
 .status .icon { vertical-align: -0.2em; }
@@ -171,13 +187,19 @@ main > .banner { margin-bottom: var(--s6); }
 .skeleton i { height: 1.25rem; border-radius: var(--radius-control); background: var(--line); }
 .skeleton .tall { height: 4rem; width: 70%; }
 .skeleton .buttons { height: var(--target); width: 60%; margin-bottom: var(--s8); }
+/* On "Choose a password", the field and the button have their own sizes, and the rest is as tall as the text it stands for. */
+.skeleton .title { height: calc(1.15 * var(--text-xl)); width: 70%; }
+.skeleton .line { height: var(--text-m); width: 25%; margin-block: var(--s1); }
+.skeleton .line.lede { width: 85%; margin-block: calc(-1 * var(--s1)) var(--s4); }
+.skeleton .note { height: var(--text-s); min-height: 0; width: 45%; margin-block: calc(0.25 * var(--text-s)); }
+.skeleton .input, .skeleton .button { height: auto; border-color: transparent; cursor: auto; }
 @keyframes appear { from { opacity: 0; } }
 
 /* ---------- toast ---------- */
 
 /* Inside the wallet column, so it never covers the card's button. It has its own row at the end of the
-   page, so it never covers the last transfer either. */
-.toast-region { position: sticky; bottom: var(--s6); display: grid; align-content: end; justify-items: start; min-height: 3.5rem; margin-top: auto; padding-top: var(--s6); pointer-events: none; z-index: 1; }
+   page, so it never covers the last transfer either, and it can't leave .below-header. */
+.toast-region { position: sticky; bottom: var(--s6); scroll-margin-bottom: var(--s6); display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; justify-items: start; min-height: 3.5rem; margin-top: auto; padding-top: var(--s6); pointer-events: none; z-index: 1; }
 .toast {
   display: flex;
   flex-wrap: wrap;
@@ -194,7 +216,12 @@ main > .banner { margin-bottom: var(--s6); }
   animation: rise var(--medium) var(--ease);
 }
 /* "Dismiss" goes below the text when that would get narrower than three buttons: large text on a phone. */
-.toast p { --least: calc(3 * var(--target)); display: flex; align-items: center; gap: var(--s3); flex: 1 1 var(--least); min-width: min(100%, var(--least)); }
+.toast p { --least: calc(3 * var(--target)); display: flex; align-items: flex-start; gap: var(--s3); flex: 1 1 var(--least); min-width: min(100%, var(--least)); }
+.toast p .icon { margin-top: 0.175em; } /* level with the first line */
+/* One that passes keeps "Dismiss" beside it unless that would break a word. The button has room of its own around it. */
+.toast-region .toast { column-gap: 0; }
+.toast-region .toast p { flex-basis: min-content; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+.toast p span { min-width: 0; }
 .toast button { margin-inline: auto calc(-1 * var(--s4)); display: grid; place-items: center; flex: none; width: var(--target); height: var(--target); border: 0; background: none; cursor: pointer; --focus: currentColor; }
 .toast-in-page .toast { margin-bottom: var(--s6); }
 @keyframes rise { from { translate: 0 var(--s4); opacity: 0; } }
@@ -211,7 +238,7 @@ main > .banner { margin-bottom: var(--s6); }
   .stage { position: relative; height: clamp(15rem, 36dvh, 22rem); }
   .stage > .button { bottom: 0; }
   .side { padding-top: var(--s2); }
-  .side > main { padding-top: var(--s6); margin-inline: auto; }
+  .below-header > main { padding-top: var(--s6); margin-inline: auto; }
   /* An admin has a third button. The email gets its own line, so the buttons stay together. */
   .side > header:has(.button:nth-of-type(3)) .account { flex-basis: 100%; }
 }
