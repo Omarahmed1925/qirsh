@@ -42,6 +42,8 @@ export interface AdminTransferPage {
   hasMore: boolean;
 }
 
+export type StatementFormat = 'pdf' | 'csv';
+
 /** `code` is stable and comes from the API. OFFLINE means we never heard back, so the outcome is unknown. */
 export class ApiError extends Error {
   constructor(readonly code: string, message: string, readonly fields: Record<string, string> = {}) {
@@ -91,7 +93,9 @@ export const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
 const loginChanged = () => new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
 
-async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+/** `file` is for an answer that is a file and not JSON. Its signal cancels the download. */
+async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string,
+  file?: { signal: AbortSignal }): Promise<T> {
   let response: Response;
   let data: { code?: string; detail?: string; fields?: Record<string, string> } & T;
   const startedWith = token;
@@ -100,8 +104,10 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
   try {
-    response = await fetch(`/api${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
-    data = await response.json();
+    response = await fetch(`/api${path}`, {
+      method, headers, body: body === undefined ? null : JSON.stringify(body), signal: file?.signal ?? null,
+    });
+    data = await (file && response.ok ? response.blob() : response.json());
   } catch {
     throw new ApiError('OFFLINE', "Can't reach Qirsh. Check your connection and try again.");
   }
@@ -233,6 +239,10 @@ export const api = {
   login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
+  /** The months that have a statement, newest first, such as "2026-12". The first one is the current month. */
+  statementMonths: () => request<{ months: string[] }>('GET', '/statements').then(({ months }) => months),
+  statement: (month: string, format: StatementFormat, signal: AbortSignal) =>
+    request<Blob>('GET', `/statements/${month}?format=${format}`, undefined, undefined, { signal }),
   topUp: (amount: number) =>
     pay(null, amount, (key) => request('POST', '/wallets/me/top-up', { amount }, key)),
   send: (toEmail: string, amount: number) =>

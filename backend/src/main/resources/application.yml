@@ -68,6 +68,11 @@ app:
     # How many different addresses one IP address can ask us to email. Many people can share one, such as an
     # office or a mobile network.
     addresses-per-hour: 20
+  statements:
+    # The longest that sending one file can take, so nobody can keep it from being finished. The largest files have
+    # about 3 MB, so this is enough at 200 kbit/s. Someone who reads nothing at all is cut off sooner, by
+    # server.tomcat.connection-timeout.
+    send-within: 2m
   books-check:
     # Who gets an email when the nightly check finds that the books don't match, or can't run. Left empty, it is
     # only in the log.

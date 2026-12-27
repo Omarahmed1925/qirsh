@@ -3,6 +3,7 @@ import { ApiError, alreadyWentThrough, api, hasUnconfirmed, session, type Transf
 import { formatAmount } from '../money';
 import { Activity } from './Activity';
 import { MoneyForm } from './MoneyForm';
+import { Statement } from './Statement';
 import { AlertIcon, Button, useReducedMotion } from './ui';
 
 /** Counts from the old balance to the new one, so a change is seen and not just replaced. */
@@ -153,7 +154,10 @@ export function Home({ entered, message, onLoaded, onMoved }: {
         </div>
       )}
       <section className="activity" aria-labelledby="activity-title">
-        <h2 id="activity-title">Activity</h2>
+        <div className="activity-head">
+          <h2 id="activity-title">Activity</h2>
+          {transfers.length > 0 && <Statement />}
+        </div>
         {transfers.length ? <Activity transfers={transfers} />
           : <p className="empty">Nothing has moved yet. Add money, then send some to a friend's email.</p>}
         {pages.hasMore && (

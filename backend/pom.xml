@@ -16,6 +16,8 @@
 	<properties>
 		<java.version>21</java.version>
 		<springdoc.version>3.3.1</springdoc.version>
+		<!-- The last line that runs on Java 21. 4.x needs 25. -->
+		<openpdf.version>3.0.8</openpdf.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -62,6 +64,11 @@
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>${openpdf.version}</version>
 		</dependency>
 
 		<dependency>

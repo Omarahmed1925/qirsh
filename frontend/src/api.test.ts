@@ -38,6 +38,8 @@ let disk: FakeStorage;
 let answer: () => Promise<Response>;
 /** The Idempotency-Key of each payment that left the browser, in order. */
 let keys: (string | null)[];
+/** The last request that left the browser. */
+let last: { url: string; authorization: string | null };
 
 /** A page load. Tabs share local storage, and each has its own session storage. */
 async function openTab() {
@@ -62,7 +64,8 @@ beforeEach(() => {
   keys = [];
   answer = lost;
   vi.stubGlobal('localStorage', disk);
-  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    last = { url, authorization: new Headers(init.headers).get('Authorization') };
     if (init.method === 'POST') keys.push(new Headers(init.headers).get('Idempotency-Key'));
     return answer();
   });
@@ -448,5 +451,80 @@ describe('says what happened, and how to pay again when an earlier try had alrea
       expect(announce(TRANSFER, false, balance)).toBe(`Sent 150.00 EGP to ${BOB}`);
       expect(announce(added, false, balance)).toBe('Added 150.00 EGP');
     }
+  });
+});
+
+describe('downloading a statement', () => {
+  // Not valid UTF-8, so reading it as text on the way would change it.
+  const BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xe2, 0xe3, 0xcf, 0xd3, 0x00, 0xff, 0x0d, 0x0a]);
+  const file = () => Promise.resolve(new Response(BYTES, { headers: { 'Content-Type': 'application/pdf' } }));
+  const { signal } = new AbortController();
+
+  async function logIn() {
+    const tab = await openTab();
+    const token = newToken('2', ALICE);
+    tab.session.start(token);
+    return { ...tab, token };
+  }
+
+  it.each(['pdf', 'csv'] as const)('sends the login and returns the bytes untouched (%s)', async (format) => {
+    const { api, token } = await logIn();
+    answer = file;
+    const blob = await api.statement('2026-12', format, signal);
+    expect(last).toEqual({ url: `/api/statements/2026-12?format=${format}`, authorization: `Bearer ${token}` });
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(BYTES);
+  });
+
+  it('lists the months', async () => {
+    const { api, token } = await logIn();
+    answer = json(200, { months: ['2026-12', '2026-11'] });
+    await expect(api.statementMonths()).resolves.toEqual(['2026-12', '2026-11']);
+    expect(last).toEqual({ url: '/api/statements', authorization: `Bearer ${token}` });
+  });
+
+  it.each([
+    ['the server refuses', json(404, { code: 'STATEMENT_NOT_FOUND', detail: "There's no statement for this month." })],
+    ['the server fails', json(500, {})],
+    ['there is no connection', lost],
+    ['the answer is not from the API', () => Promise.resolve(new Response('<html>', { status: 502 }))],
+  ])('returns no file but the error other requests give, when %s', async (_, outcome) => {
+    const { api, session } = await logIn();
+    answer = outcome;
+    const error = await api.wallet().catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: expect.any(String), message: expect.any(String) });
+    await expect(api.statement('2026-12', 'pdf', signal)).rejects.toEqual(error);
+    expect(session.exists()).toBe(true);
+  });
+
+  it('returns no file when the connection drops halfway', async () => {
+    const { api } = await logIn();
+    answer = () => Promise.resolve(new Response(new ReadableStream({
+      start(body) { body.enqueue(BYTES); },
+      pull(body) { body.error(new TypeError('network error')); },
+    })));
+    await expect(api.statement('2026-12', 'pdf', signal)).rejects.toMatchObject({ code: 'OFFLINE' });
+  });
+
+  it.each([['someone else logged in', true], ['the person logged out', false]])(
+    'returns no file when %s meanwhile', async (_, someoneElse) => {
+      const { api, session } = await logIn();
+      const late = heldAnswer();
+      answer = () => late.promise;
+      const downloading = api.statement('2026-12', 'csv', signal);
+      session.end();
+      if (someoneElse) session.start(newToken('3', CAROL));
+      late.resolve(await file());
+      await expect(downloading).rejects.toMatchObject({ code: 'LOGIN_CHANGED' });
+      expect(session.exists()).toBe(someoneElse);
+    });
+
+  it('ends the login on a 401', async () => {
+    const { api, session } = await logIn();
+    const ended = vi.fn();
+    session.onEnded(ended);
+    answer = json(401, { code: 'UNAUTHORIZED', detail: 'Log in to continue.' });
+    await expect(api.statement('2026-12', 'pdf', signal)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(session.exists()).toBe(false);
+    expect(ended).toHaveBeenCalledOnce();
   });
 });
