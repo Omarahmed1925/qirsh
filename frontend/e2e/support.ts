@@ -81,8 +81,8 @@ export const later = (address: string, time: string) =>
 
 interface Options {
   /**
-   * Whether the browser may draw the 3D card. If not, the app shows its plain card, and all else is the same. Off in most
-   * tests, because CI has no graphics card, and drawing it there takes up to 10 seconds each time a page opens.
+   * Whether the browser may draw the 3D coin. If not, the app shows a flat picture of it, and all else is the same. Off in
+   * most tests, because CI has no graphics card, and drawing it there takes up to 10 seconds each time a page opens.
    */
   webgl: boolean;
 }

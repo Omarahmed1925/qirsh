@@ -42,7 +42,7 @@ export async function fitsEverywhere(page: Page, target: Locator = page.locator(
     for (const width of [390, 1440] as const) {
       for (const theme of ['light', 'dark'] as const) {
         await setLook(page, { width, theme, text });
-        // Polled, because the card's canvas follows the new width a moment later.
+        // Polled, because the coin's canvas follows the new width a moment later.
         await expect.poll(() => whatSticksOut(target), { message: `sticks out: ${theme}, ${width} px, ${text}% text` }).toEqual([]);
       }
     }

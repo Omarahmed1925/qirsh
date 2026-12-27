@@ -1,6 +1,5 @@
 import type { Transfer } from '../api';
-import { formatAmount } from '../money';
-import { signed } from '../stage/format';
+import { formatAmount, signed } from '../money';
 
 export function describe(t: Transfer) {
   if (t.reversesTransferId) {

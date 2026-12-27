@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldPayment, Transfer } from './api';
 
-// App loads the 3D card lazily, and Node can't draw it.
+// App loads the 3D coin lazily, and Node can't draw it.
 vi.mock('./stage/Stage', () => ({ default: () => null }));
 
 class FakeStorage {

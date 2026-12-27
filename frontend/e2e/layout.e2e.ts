@@ -101,7 +101,7 @@ for (const kind of ['sending', 'adding'] as const) {
   });
 }
 
-test.describe('with the 3D card', () => {
+test.describe('with the 3D coin', () => {
   test.use({ webgl: true });
 
   test('the message about money that was already added', async ({ page, alice }) => {
@@ -112,32 +112,6 @@ test.describe('with the 3D card', () => {
     await pay(page, 100);
     await says(page, alreadyAdded(100));
     await fitsEverywhere(page, toast(page));
-  });
-
-  test('a held payment moves nothing on the card', async ({ page, alice, bob }) => {
-    await addMoney(alice, 9000);
-    await openWallet(page, alice);
-    await button(page, 'Show latest entries').click();
-    await pay(page, 6000, bob);
-    await says(page, 'is waiting for a check');
-    await expect(button(page, 'Show the front'), 'a payment that moves money turns the card to its front').toBeVisible();
-    await pay(page, 5, bob);
-    await says(page, `Sent 5.00 EGP to ${bob.email}`);
-    await expect(button(page, 'Show latest entries')).toBeVisible();
-  });
-
-  test('the card can be turned back on the admin page, before the wallet has loaded', async ({ page, admin }) => {
-    await openWallet(page, admin);
-    await page.route('**/api/wallets/me', () => {}); // never answered
-    await page.reload();
-    await button(page, 'Show latest entries').click();
-    await button(page, 'Admin').click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible();
-    await button(page, 'Show the front').focus();
-    await page.keyboard.press('Enter');
-    await expect(button(page, 'Show the front')).toHaveCount(0);
-    await expect(button(page, 'Show latest entries'), 'its back would say "Nothing yet"').toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 1, name: 'Admin' }), "the focus isn't lost").toBeFocused();
   });
 });
 

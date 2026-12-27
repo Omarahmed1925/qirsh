@@ -19,13 +19,13 @@ declare global {
   }
 }
 
-test.describe('with the 3D card, if the browser can draw it', () => {
+test.describe('with the 3D coin, if the browser can draw it', () => {
   test.use({ webgl: true });
 
   test('a new wallet opens from the email, and money can be added', async ({ page }) => {
     const email = newAddress('dina');
     await page.goto('/');
-    await expect(page.locator('.stage canvas, .stage .flat-card'), 'headless Firefox on Linux has no 3D').toBeVisible();
+    await expect(page.locator('.stage canvas, .stage .flat-coin'), 'headless Firefox on Linux has no 3D').toBeVisible();
     await field(page, 'Email').fill(email);
     await button(page, 'Email me a link').click();
     await expect(heading(page, 'Check your email')).toBeVisible();

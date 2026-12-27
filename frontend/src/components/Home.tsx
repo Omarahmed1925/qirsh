@@ -3,12 +3,13 @@ import {
   ApiError, alreadyWentThrough, api, hasUnconfirmed, isHeld, session, type HeldPayment, type HeldPaymentList, type Transfer,
   type Wallet,
 } from '../api';
+import { useReducedMotion } from '../motion';
 import { formatAmount } from '../money';
 import { Activity } from './Activity';
 import { HeldPayments } from './HeldPayments';
 import { MoneyForm } from './MoneyForm';
 import { Statement } from './Statement';
-import { AlertIcon, Button, useReducedMotion } from './ui';
+import { AlertIcon, Button } from './ui';
 
 /** Counts from the old balance to the new one, so a change is seen and not just replaced. */
 function Balance({ piasters }: { piasters: number }) {
@@ -21,8 +22,8 @@ function Balance({ piasters }: { piasters: number }) {
     let start: number | null = null;
     const step = (now: number) => {
       start ??= now;
-      const t = reduced ? 1 : Math.min(1, (now - start) / 700);
-      current.current = Math.round(from + (piasters - from) * (1 - (1 - t) ** 3));
+      const t = reduced ? 1 : Math.min(1, (now - start) / 1000);
+      current.current = Math.round(from + (piasters - from) * (1 - (1 - t) ** 4));
       setShown(current.current);
       if (t < 1) frame = requestAnimationFrame(step);
     };
@@ -37,12 +38,11 @@ function Balance({ piasters }: { piasters: number }) {
   );
 }
 
-export function Home({ entered, message, onLoaded, onMoved, onHeld }: {
+export function Home({ entered, message, onMoved, onHeld }: {
   /** The person just logged in or opened the wallet, and didn't reload the page. */
   entered: boolean;
   /** Sits above the buttons and the form, so it's seen and covers neither. */
   message: ReactNode;
-  onLoaded: (wallet: Wallet, transfers: Transfer[]) => void;
   /** `balance` was loaded together with the known transfers, so it includes a payment that is among them. */
   onMoved: (transfer: Transfer, alreadyKnown: boolean, balance: number) => void;
   /** The payment waits for a check, or was declined. No money moved. */
@@ -72,11 +72,10 @@ export function Home({ entered, message, onLoaded, onMoved, onHeld }: {
       setTransfers(page.items);
       setHeld(nextHeld);
       setPages({ loaded: 1, hasMore: page.hasMore });
-      onLoaded(nextWallet, page.items);
     } catch (error) {
       if (session.exists()) setFailure((error as ApiError).message);
     }
-  }, [onLoaded]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -166,6 +165,7 @@ export function Home({ entered, message, onLoaded, onMoved, onHeld }: {
           if (!alreadyKnown) {
             // Show the result now, then let the server confirm it.
             setWallet({ ...wallet, balance: wallet.balance + (transfer.kind === 'SENT' ? -transfer.amount : transfer.amount) });
+            setTransfers([transfer, ...transfers]);
           }
           onMoved(transfer, alreadyKnown, wallet.balance);
           void load();

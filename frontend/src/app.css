@@ -11,11 +11,13 @@ body {
   color: var(--ink);
   font: 450 var(--text-m) / 1.5 var(--font);
   -webkit-font-smoothing: antialiased;
+  transition: background-color var(--medium), color var(--medium); /* the theme */
 }
 button, input { font: inherit; color: inherit; }
 h1, h2 { line-height: 1.15; text-wrap: balance; }
-h1 { font-size: var(--text-xl); font-weight: 680; font-stretch: 115%; }
-h2 { font-size: var(--text-l); font-weight: 680; }
+h1, h2, .wordmark { font-family: var(--font-display); font-weight: 800; font-stretch: 118%; }
+h1 { font-size: var(--text-xl); }
+h2 { font-size: var(--text-l); }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-control); }
 
@@ -27,35 +29,39 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 
 /* ---------- layout ---------- */
 
-.app { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(27rem, 1fr); min-height: 100dvh; }
+.app { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(27rem, 1fr); min-height: 100dvh; }
 
-.stage {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
-  background: var(--field);
-  color: var(--on-field);
-  display: grid;
-  place-items: center;
-}
-.stage > div:first-child:not(.flat-card) { position: absolute !important; inset: 0; }
-.stage > .button {
+/* The coin is larger than its half of the page. Only the edges of the window cut it: its shadow falls under the other half. */
+.stage { position: sticky; top: 0; height: 100dvh; overflow: visible clip; container-type: size; }
+.coin {
+  --size: min(106cqw, 122cqh);
   position: absolute;
-  bottom: var(--s6);
-  left: 50%;
-  translate: -50%;
-  width: max-content;
-  max-width: 100%;
-  white-space: normal;
-  color: var(--on-field);
-  --focus: var(--on-field);
+  top: 50%;
+  left: 46%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.coin:focus-visible { border-radius: 50%; outline-offset: 0.25rem; }
+.coin > * { position: absolute; pointer-events: none; }
+/* Room for the shadow around it: the same number as ROOM in Scene.tsx. */
+.coin-scene { inset: -12%; animation: roll-in var(--roll) var(--ease-roll); }
+@keyframes roll-in { from { translate: -110%; } }
+.flying { position: fixed; top: -2.5rem; left: -2.5rem; width: 5rem; height: 5rem; pointer-events: none; z-index: 2; }
 
-.side { display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
-.side > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1); min-height: var(--target); margin-inline-end: calc(-1 * var(--s3)); }
-.account { flex: 1 1 6rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.side { position: relative; z-index: 1; display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
+.side > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: var(--s1); min-height: var(--target); margin-inline-end: calc(-1 * var(--s3)); }
+.wordmark { flex: 1; font-size: 1.375rem; font-stretch: 130%; }
+/* A line of its own, below the buttons. */
+.account { order: 1; flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .below-header { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.below-header > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s8), 9vh, 7rem); }
+.below-header > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s6), 6vh, 5rem); }
 
 /* ---------- controls ---------- */
 
@@ -70,15 +76,17 @@ h2 { font-size: var(--text-l); font-weight: 680; }
   border-radius: var(--radius-control);
   font-weight: 640;
   cursor: pointer;
-  transition: background-color var(--fast), translate var(--fast);
+  transition: background-color var(--fast), border-color var(--fast), color var(--fast), scale var(--fast) var(--ease);
 }
-.button:active { translate: 0 1px; }
+.button:active:not(:disabled, [aria-disabled]) { scale: 0.97; }
 .button.primary { background: var(--primary); color: var(--on-primary); }
 .button.primary:hover { background: var(--primary-hover); }
 .button.secondary { border-color: var(--control); background: transparent; }
 .button.secondary:hover { background: var(--raised); }
 .button.quiet { padding-inline: var(--s3); background: none; font-weight: 560; }
-.button.quiet:hover, .link { text-decoration: underline; text-underline-offset: 0.25em; }
+.button.quiet, .link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.25em; }
+.button.quiet { transition: text-decoration-color var(--fast), scale var(--fast) var(--ease); }
+.button.quiet:hover, .link { text-decoration-color: currentColor; }
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
 .button[aria-disabled] { cursor: progress; }
 
@@ -96,6 +104,7 @@ h2 { font-size: var(--text-l); font-weight: 680; }
   border: 1.5px solid var(--control);
   border-radius: var(--radius-control);
   background: var(--raised);
+  transition: border-color var(--fast), background-color var(--medium);
 }
 .input:has(:is(input, select):focus) { outline: 3px solid var(--focus); outline-offset: 1px; }
 .input[data-invalid='true'] { border-color: var(--danger); }
@@ -104,7 +113,7 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 .input button:hover { text-decoration: underline; text-underline-offset: 0.25em; }
 .input input::-ms-reveal { display: none; } /* Edge has a "show" button of its own. */
 .input span { padding-inline-end: var(--s4); color: var(--ink-2); }
-.input input[name='amount'] { font-size: var(--text-l); font-weight: 600; font-stretch: 115%; font-variant-numeric: tabular-nums; }
+.input input[name='amount'] { font-family: var(--font-display); font-size: var(--text-l); font-weight: 700; font-variant-numeric: tabular-nums; }
 .note { display: flex; gap: var(--s1); min-height: 1.5em; font-size: var(--text-s); color: var(--ink-2); }
 .note.error { color: var(--danger); font-weight: 560; }
 .note .icon { margin-top: 0.15em; }
@@ -130,18 +139,18 @@ h2 { font-size: var(--text-l); font-weight: 680; }
 
 /* ---------- wallet ---------- */
 
-.balance-label { font-size: var(--text-m); font-weight: 560; font-stretch: 100%; color: var(--ink-2); }
+.balance-label { font-family: var(--font); font-size: var(--text-m); font-weight: 600; font-stretch: 100%; }
 .balance {
   margin: var(--s1) 0 var(--s8) -0.03em;
+  font-family: var(--font-display);
   font-size: var(--text-money);
-  font-weight: 660;
-  font-stretch: 122%;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-.balance small { font-size: 0.36em; font-weight: 560; font-stretch: 100%; letter-spacing: 0; color: var(--ink-2); }
+.balance small { font-family: var(--font); font-size: 0.36em; font-weight: 560; letter-spacing: 0; color: var(--ink-2); }
 main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 
 .activity, .held { margin-top: var(--s12); }
@@ -169,7 +178,7 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 /* The amount moves under the name when large text leaves no room beside it. */
 .day li, .held li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s4); padding: var(--s3) 0 0; }
 .day .who, .held .who, .transfers .who, .held-transfers .who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
-.day .amount, .held .amount, .transfers .amount, .held-transfers .amount { font-weight: 640; font-stretch: 112%; font-variant-numeric: tabular-nums; }
+.day .amount, .held .amount, .transfers .amount, .held-transfers .amount { font-weight: 660; font-variant-numeric: tabular-nums; }
 .day .amount.in { color: var(--money-in); }
 .day time, .held :is(.status, time) { flex-basis: 100%; font-size: var(--text-s); color: var(--ink-2); }
 .held .status { color: var(--ink); font-weight: 560; }
@@ -230,7 +239,7 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 
 /* ---------- toast ---------- */
 
-/* Inside the wallet column, so it never covers the card's button. It has its own row at the end of the
+/* Inside the wallet column, so it never covers the coin. It has its own row at the end of the
    page, so it never covers the last transfer either, and it can't leave .below-header. */
 .toast-region { position: sticky; bottom: var(--s6); scroll-margin-bottom: var(--s6); display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; justify-items: start; min-height: 3.5rem; margin-top: auto; padding-top: var(--s6); pointer-events: none; z-index: 1; }
 .toast {
@@ -259,19 +268,43 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 .toast-in-page .toast { margin-bottom: var(--s6); }
 @keyframes rise { from { translate: 0 var(--s4); opacity: 0; } }
 
+/* ---------- arriving ---------- */
+
+/* A page comes in from the top down, once. After that, only what is new does. */
+.below-header > main > *, .auth > *, .money-form > *, .admin > *, .failed > *, li, .question, .wallet, .statement, .older {
+  animation: arrive var(--slow) var(--ease) backwards;
+}
+:is(.below-header > main, .auth, .money-form, .admin, .failed) > :nth-child(2) { animation-delay: calc(var(--slow) / 14); }
+:is(.below-header > main, .auth, .money-form, .admin, .failed) > :nth-child(3) { animation-delay: calc(var(--slow) / 7); }
+:is(.below-header > main, .auth, .money-form, .admin, .failed) > :nth-child(n + 4) { animation-delay: calc(var(--slow) / 5); }
+@keyframes arrive { from { translate: 0 var(--s4); opacity: 0; } }
+.note.error, .banner, .refusal { animation: appear var(--medium) var(--ease); }
+/* These have an animation of their own, or are the box around what arrives. */
+.below-header > main > :is(.skeleton, .auth, .money-form, .admin, .failed, .toast-in-page) { animation: none; }
+.below-header > main > .skeleton { animation: appear var(--medium) 200ms both; }
+
 /* ---------- without WebGL ---------- */
 
-.flat-card { display: flex; flex-direction: column; justify-content: space-between; width: min(24rem, 80%); aspect-ratio: 1.586; padding: var(--s6); border-radius: 1.25rem; background: #2636a6; color: #f1f3ff; overflow-wrap: anywhere; }
-.flat-card b { font-size: var(--text-xl); font-stretch: 122%; }
+/* It rolls like a wheel: 110% of its width is 2.2 times its radius. */
+.flat-coin { inset: 0; perspective: 250cqw; filter: drop-shadow(0.75rem 1.25rem 0 color-mix(in srgb, var(--ink) 38%, var(--page))); animation: roll-in var(--roll) var(--ease-roll); }
+.flat-coin > span { position: absolute; inset: 0; transform-style: preserve-3d; transition: rotate 1.1s cubic-bezier(0.3, 0.1, 0.2, 1); }
+.flat-coin img { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; animation: roll var(--roll) var(--ease-roll); }
+.flat-coin img:last-child { transform: rotateY(180deg); }
+@keyframes roll { from { rotate: -2.2rad; } }
+@media (prefers-reduced-motion: reduce) { .flat-coin > span { transition: none; } }
 
 /* ---------- narrow ---------- */
 
 @media (max-width: 56rem) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .stage { position: relative; height: clamp(15rem, 36dvh, 22rem); }
-  .stage > .button { bottom: 0; }
+  .stage { position: relative; height: min(92vw, 44dvh); overflow: clip visible; }
+  .coin { --size: min(96cqw, 104cqh); top: auto; bottom: 2cqh; left: 50%; margin-block: 0; }
   .side { padding-top: var(--s2); }
+  /* So an admin's three buttons fit beside the name. */
+  .side > header { column-gap: 0; width: calc(min(100%, 34rem) + var(--s2)); margin-inline: max(0px, (100% - 34rem) / 2) 0; }
+  .side > header .button { padding-inline: var(--s2); }
+  .wordmark { font-size: 1.25rem; }
+  h1 { font-stretch: 95%; } /* A long word fits at 200% text, and a short title on one line. */
   .below-header > main { padding-top: var(--s6); margin-inline: auto; }
-  /* An admin has a third button. The email gets its own line, so the buttons stay together. */
-  .side > header:has(.button:nth-of-type(3)) .account { flex-basis: 100%; }
+  .toast-region { width: 100%; max-width: 34rem; margin-inline: auto; }
 }

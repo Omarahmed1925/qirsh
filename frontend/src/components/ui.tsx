@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { fadeAway } from '../motion';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
   kind?: 'primary' | 'secondary' | 'quiet';
@@ -150,6 +151,8 @@ export function Toast({ message, inPage = false, onDone }: {
       (document.querySelector<HTMLElement>('.money-form input, .admin h1, main .row button:enabled')
         ?? document.querySelector<HTMLElement>('main .banner[tabindex]'))?.focus();
     }
+    const toast = region.current?.querySelector<HTMLElement>('.toast');
+    if (toast) fadeAway(toast);
     onDone();
   }, [onDone]);
 
@@ -179,17 +182,6 @@ export function Toast({ message, inPage = false, onDone }: {
       )}
     </div>
   );
-}
-
-const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
-export function useReducedMotion() {
-  const [reduced, setReduced] = useState(reducedQuery.matches);
-  useEffect(() => {
-    const update = () => setReduced(reducedQuery.matches);
-    reducedQuery.addEventListener('change', update);
-    return () => reducedQuery.removeEventListener('change', update);
-  }, []);
-  return reduced;
 }
 
 export function ThemeButton() {

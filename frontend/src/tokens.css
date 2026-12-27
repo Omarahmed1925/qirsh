@@ -1,6 +1,7 @@
 /* Every color, size and duration in the app. tokens.test.ts checks the contrast of both themes. */
 :root {
-  --font: 'Archivo Variable', system-ui, sans-serif;
+  --font: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-display: 'Anybody Variable', var(--font);
 
   --text-s: 0.875rem;
   --text-m: 1rem;
@@ -21,50 +22,51 @@
   --target: 3rem;
   --form-width: 28rem;
 
-  --fast: 140ms;
-  --medium: 260ms;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 160ms;
+  --medium: 320ms;
+  --slow: 700ms;
+  --roll: 1500ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-roll: cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --page: #f3f4f9;
-  --raised: #ffffff;
-  --ink: #141a3c;
-  --ink-2: #4c5375;
-  --line: #d3d7e8;
-  --control: #747b9f;
-  --field: #f5d547;
-  --on-field: #141a3c;
-  --primary: #24339b;
-  --primary-hover: #1a267c;
-  --on-primary: #ffffff;
-  --money-in: #11623f;
-  --danger: #a81d35;
-  --focus: #24339b;
+  --page: #9ccdbb;
+  --raised: #b4dbcd;
+  --ink: #0f2a23;
+  --ink-2: #244a3f;
+  --line: #6fae99;
+  --control: #2f5f52;
+  --primary: #8a3212;
+  --primary-hover: #6f260c;
+  --on-primary: #fff6f0;
+  --money-in: #0b5a41;
+  --danger: #8c0f35;
+  --focus: #0f2a23;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #11163a;
-  --raised: #1a2050;
-  --ink: #eceefa;
-  --ink-2: #aeb5da;
-  --line: #2d3569;
-  --control: #7f88bd;
-  --field: #232c70;
-  --on-field: #eceefa;
-  --primary: #f5d547;
-  --primary-hover: #ffe573;
-  --on-primary: #141a3c;
-  --money-in: #82dfb6;
-  --danger: #ffa0ad;
-  --focus: #f5d547;
+  --page: #0e2b24;
+  --raised: #173a31;
+  --ink: #dcf1e8;
+  --ink-2: #a3c9bb;
+  --line: #2a5447;
+  --control: #6f9f8f;
+  --primary: #eba57c;
+  --primary-hover: #f7bd9a;
+  --on-primary: #331306;
+  --money-in: #8fe3ba;
+  --danger: #ffa3ae;
+  --focus: #dcf1e8;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --fast: 0ms;
     --medium: 0ms;
+    --slow: 0ms;
+    --roll: 0ms;
   }
 }

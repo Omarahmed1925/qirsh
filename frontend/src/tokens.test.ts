@@ -22,11 +22,11 @@ function contrast(a: string, b: string) {
 }
 
 const TEXT = [
-  ['ink', 'page'], ['ink-2', 'page'], ['ink', 'raised'], ['ink-2', 'raised'], ['on-field', 'field'],
+  ['ink', 'page'], ['ink-2', 'page'], ['ink', 'raised'], ['ink-2', 'raised'],
   ['on-primary', 'primary'], ['on-primary', 'primary-hover'], ['money-in', 'page'], ['danger', 'page'],
   ['danger', 'raised'], ['page', 'ink'],
 ] as const;
-const SHAPES = [['control', 'page'], ['control', 'raised'], ['focus', 'page'], ['primary', 'page']] as const;
+const SHAPES = [['control', 'page'], ['control', 'raised'], ['focus', 'page'], ['focus', 'raised'], ['primary', 'page']] as const;
 
 describe.each(['light', 'dark'])('%s theme', (name) => {
   const colors = theme(name);

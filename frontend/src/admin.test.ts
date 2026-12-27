@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe as group, expect, it, vi } from 'vitest';
 import type { AdminHeldPayment, AdminTransfer, AdminWallet, Transfer } from './api';
 
-// App loads the 3D card lazily, and Node can't draw it.
+// App loads the 3D coin lazily, and Node can't draw it.
 vi.mock('./stage/Stage', () => ({ default: () => null }));
 
 const storage = () => {
@@ -33,7 +33,7 @@ group('a transfer in your activity', () => {
   };
   const line = async (t: Partial<Transfer>) => {
     const { describe } = await import('./components/Activity');
-    const { signed } = await import('./stage/format');
+    const { signed } = await import('./money');
     const shown = { ...transfer, ...t };
     return `${describe(shown)} ${signed(shown.kind, shown.amount)}`;
   };

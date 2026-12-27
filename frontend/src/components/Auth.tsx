@@ -93,8 +93,8 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
 
   return (
     <form className="auth" onSubmit={submit} noValidate>
-      <h1>{registering ? 'Open your wallet' : 'Log in to your wallet'}</h1>
-      <p className="lede">
+      <h1 key={mode}>{registering ? 'Open your wallet' : 'Log in to your wallet'}</h1>
+      <p className="lede" key={`${mode} lede`}>
         {registering ? 'Hold money and send it to anyone who has a Qirsh account.' : 'Your money is where you left it.'}
       </p>
       {notice && <Banner>{notice}</Banner>}

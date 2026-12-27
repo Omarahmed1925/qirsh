@@ -179,7 +179,8 @@ test.describe('an answer that comes after a new search', () => {
 
       letGo();
       await quiet(page);
-      expect(await page.locator('.transfers .who').allInnerTexts()).toEqual([`Added money to ${carol.email}`]);
+      // Not the inner text: WebKit leaves out the space where a line breaks.
+      expect(await page.locator('.transfers .who').allTextContents()).toEqual([`Added money to ${carol.email}`]);
       await expect(toast(page)).toHaveText(`Transfer #${payment}: ${message}`);
       await page.waitForTimeout(6000);
       await expect(toast(page), 'it stays, because the admin may need to act').toBeVisible();

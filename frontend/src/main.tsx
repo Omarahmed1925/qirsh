@@ -1,4 +1,5 @@
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/anybody/wdth.css';
+import '@fontsource-variable/instrument-sans/wght.css';
 import './tokens.css';
 import './app.css';
 import { StrictMode } from 'react';

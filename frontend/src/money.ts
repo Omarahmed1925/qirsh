@@ -39,6 +39,10 @@ export function amountProblem(input: string, balance?: number, unconfirmed = fal
   return null;
 }
 
+/** An amount in a list, from the owner's side. */
+export const signed = (kind: 'SENT' | 'RECEIVED' | 'TOP_UP', amount: number) =>
+  `${kind === 'SENT' ? '−' : '+'}${formatAmount(amount)}`;
+
 /** What to say when the server refuses a payment for the balance. `balance` is the one on the page, which may be old. */
 export const refusedForBalance = (balance: number) => `Your balance is too low for this transfer. ${
   balance === 0 ? 'Choose Cancel, then Add money.' : 'Enter less, or choose Cancel, then Add money.'}`;
