@@ -128,7 +128,7 @@ export const breakable = (text: string) => text.split(/(\S+@\S+)/).map((part, i)
 
 /**
  * `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. `failed` means that
- * something didn't happen.
+ * something didn't happen, or not yet: its icon is the warning triangle, because a tick would say it's done.
  */
 export interface ToastMessage { id: number; text: string; stays: boolean; failed?: boolean }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AdminHeldTransfers } from './AdminHeldTransfers';
 import { AdminTransfers } from './AdminTransfers';
 import { AdminWallets } from './AdminWallets';
 import { Heading } from './ui';
@@ -16,6 +17,7 @@ export function Admin({ message, onDone, onFailed }: {
     <div className="admin">
       <Heading>Admin</Heading>
       {message}
+      <AdminHeldTransfers onDone={onDone} onFailed={onFailed} />
       <AdminWallets onDone={onDone} onFailed={onFailed} />
       <AdminTransfers onDone={onDone} onFailed={onFailed} />
     </div>

@@ -1,8 +1,9 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { forgetLink, linkToken, session, type Transfer, type Wallet } from './api';
+import { forgetLink, linkToken, session, type HeldPayment, type Transfer, type Wallet } from './api';
 import { announce, describe } from './components/Activity';
 import { Admin } from './components/Admin';
 import { Auth } from './components/Auth';
+import { announceHeld } from './components/HeldPayments';
 import { Home } from './components/Home';
 import { LinkPage, type Entry } from './components/LinkPage';
 import { Button, ThemeButton, Toast, useReducedMotion, type ToastMessage } from './components/ui';
@@ -100,6 +101,9 @@ export function App() {
     setEvent(t.kind === 'SENT' ? { id, type: 'send', toEmail: t.counterparty ?? '' } : { id, type: 'top-up' });
   }
 
+  /** Nothing moved, so the card and the coin stay where they are. The person must not send it again, so the message stays. */
+  const onHeld = (payment: HeldPayment) => setToast({ id: nextId(), text: announceHeld(payment), stays: true, failed: true });
+
   const entries = useMemo(
     () => recent.map((t) => ({ label: describe(t), amount: signed(t.kind, t.amount) })), [recent]);
   const person = loggedIn ? session.person() : null;
@@ -151,7 +155,7 @@ export function App() {
               ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
                   onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
               : loggedIn
-              ? <Home entered={entered} onLoaded={onLoaded} onMoved={onMoved} message={inPageToast} />
+              ? <Home entered={entered} onLoaded={onLoaded} onMoved={onMoved} onHeld={onHeld} message={inPageToast} />
               : link !== null
                 ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
                     forgetLink();

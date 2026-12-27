@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe as group, expect, it, vi } from 'vitest';
-import type { AdminTransfer, AdminWallet, Transfer } from './api';
+import type { AdminHeldPayment, AdminTransfer, AdminWallet, Transfer } from './api';
 
 // App loads the 3D card lazily, and Node can't draw it.
 vi.mock('./stage/Stage', () => ({ default: () => null }));
@@ -140,5 +140,23 @@ group('freezing a wallet', () => {
     expect(newer(after, before)).toBe(after);
     const other = { ...before, id: 8 };
     expect(newer(other, after), 'the admin searched for someone else').toBe(other);
+  });
+});
+
+group('the words about a payment that waits', () => {
+  const payment: AdminHeldPayment = {
+    id: 3, from: 'alice@x.com', to: 'bob@x.com', amount: 600_000, createdAt: '2026-12-25T10:00:00Z', reasons: ['NEW_RECIPIENT'],
+  };
+
+  it('ask before anything is decided, and say what was done', async () => {
+    const { DECISIONS, REASONS } = await import('./components/AdminHeldTransfers');
+    const { release, decline } = DECISIONS;
+    expect(release.question(payment)).toBe('Send 6,000.00 EGP from alice@x.com to bob@x.com?');
+    expect(release.confirm(payment)).toBe('Release 6,000.00 EGP');
+    expect(release.done(payment)).toBe('Released. 6,000.00 EGP went to bob@x.com.');
+    expect(decline.question(payment)).toBe("Decline this payment? alice@x.com will see that it wasn't sent.");
+    expect(decline.confirm(payment)).toBe('Decline payment');
+    expect(decline.done(payment)).toBe('Declined. No money moved.');
+    expect(REASONS).toEqual({ NEW_RECIPIENT: 'Large amount to someone new', DAILY_TOTAL: 'Large total in 24 hours' });
   });
 });

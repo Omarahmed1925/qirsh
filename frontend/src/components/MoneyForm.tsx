@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ApiError, KEY_REUSED, api, isUnconfirmed, type Transfer } from '../api';
+import { ApiError, KEY_REUSED, api, isUnconfirmed, type HeldPayment, type Transfer } from '../api';
 import { amountProblem, formatAmount, parseAmount, refusedForBalance } from '../money';
 import { AlertIcon, Button, Field } from './ui';
 
@@ -10,7 +10,8 @@ const ABOUT_THE_RECIPIENT = ['RECIPIENT_NOT_FOUND', 'SAME_WALLET', 'RECIPIENT_UN
 export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: {
   kind: 'send' | 'top-up';
   balance: number;
-  onDone: (transfer: Transfer) => void;
+  /** The server's answer: the money moved, or an admin checks the payment first. */
+  onDone: (outcome: Transfer | HeldPayment) => void;
   /** Loads the activity again, before the person is told to check it. */
   onCheckActivity: () => Promise<void>;
   onCancel: () => void;

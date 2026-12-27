@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Transfer } from './api';
+import type { HeldPayment, Transfer } from './api';
 
 // App loads the 3D card lazily, and Node can't draw it.
 vi.mock('./stage/Stage', () => ({ default: () => null }));
@@ -72,7 +72,7 @@ beforeEach(() => {
 });
 
 type Api = Awaited<ReturnType<typeof openTab>>['api'];
-const payments: [string, (api: Api) => Promise<Transfer>, string][] = [
+const payments: [string, (api: Api) => Promise<unknown>, string][] = [
   ['sending', (api) => api.send(BOB, 15_000),
     "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again."],
   ['adding money', (api) => api.topUp(15_000),
@@ -404,6 +404,48 @@ it('a late confirmation leaves the key of a newer payment alone (7)', async () =
   late.resolve(await confirmed());
   await paying;
   expect(unconfirmed().map(([, key]) => key)).toEqual([keys[2]]);
+});
+
+describe('a payment that an admin has to check', () => {
+  const HELD: HeldPayment = { id: 3, status: 'HELD', counterparty: BOB, amount: 600_000, createdAt: '2026-12-25T10:00:00Z' };
+
+  it.each([['still waits', 202, 'HELD'], ['was declined', 200, 'DECLINED']] as const)(
+    'has its answer when it %s, so the next one is a new payment', async (_, status, state) => {
+      const { api, isHeld, isUnconfirmed, session } = await openTab();
+      session.start(newToken('2', ALICE));
+      answer = lost;
+      await expect(api.send(BOB, 600_000)).rejects.toMatchObject({ code: 'OFFLINE' });
+      const payment = { ...HELD, status: state };
+      answer = json(status, payment);
+      const outcome = await api.send(BOB, 600_000);
+      expect(outcome).toEqual(payment);
+      expect(isHeld(outcome)).toBe(true);
+      expect(unconfirmed()).toEqual([]);
+      expect(await isUnconfirmed(BOB, 600_000)).toBe(false);
+
+      await api.send(BOB, 600_000);
+      expect(keys[1], 'the try after the lost answer').toBe(keys[0]);
+      expect(keys[2]).toMatch(UUID);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+
+  it('is a normal transfer once it was released', async () => {
+    const { api, isHeld, session } = await openTab();
+    session.start(newToken('2', ALICE));
+    answer = confirmed;
+    expect(isHeld(await api.send(BOB, 15_000))).toBe(false);
+  });
+
+  it('says whether it waits or was declined', async () => {
+    const { announceHeld, stateOf } = await import('./components/HeldPayments');
+    const declined: HeldPayment = { ...HELD, status: 'DECLINED' };
+    expect(announceHeld(HELD))
+      .toBe(`6,000.00 EGP to ${BOB} is waiting for a check. It hasn't left your wallet, so don't send it again.`);
+    expect(announceHeld(declined))
+      .toBe(`6,000.00 EGP to ${BOB} wasn't sent. It was declined after a check, and no money moved.`);
+    expect(stateOf(HELD)).toBe('Waiting for a check');
+    expect(stateOf(declined)).toBe('Not sent: declined after a check');
+  });
 });
 
 it('explains itself when the browser blocks storage completely (8)', async () => {

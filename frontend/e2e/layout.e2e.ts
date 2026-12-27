@@ -6,6 +6,7 @@ import {
   expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, reverseButton, row, says, sendMoney,
   submitButton, test, toast, type Person,
 } from './support';
+import { sql } from './stack';
 
 /** On a phone, while a message stays and wherever the page is scrolled: no control, and no note, is under it. */
 async function coversNothing(page: Page, text: 100 | 200) {
@@ -113,6 +114,18 @@ test.describe('with the 3D card', () => {
     await fitsEverywhere(page, toast(page));
   });
 
+  test('a held payment moves nothing on the card', async ({ page, alice, bob }) => {
+    await addMoney(alice, 9000);
+    await openWallet(page, alice);
+    await button(page, 'Show latest entries').click();
+    await pay(page, 6000, bob);
+    await says(page, 'is waiting for a check');
+    await expect(button(page, 'Show the front'), 'a payment that moves money turns the card to its front').toBeVisible();
+    await pay(page, 5, bob);
+    await says(page, `Sent 5.00 EGP to ${bob.email}`);
+    await expect(button(page, 'Show latest entries')).toBeVisible();
+  });
+
   test('the card can be turned back on the admin page, before the wallet has loaded', async ({ page, admin }) => {
     await openWallet(page, admin);
     await page.route('**/api/wallets/me', () => {}); // never answered
@@ -198,7 +211,59 @@ test('the admin page', async ({ page, admin, alice, bob, carol }) => {
 
   await findTransfers(page, 'nobody@example.com');
   await says(page, 'No transfers for this email.');
-  await fitsEverywhere(page, page.locator('.empty'));
+  await fitsEverywhere(page, page.locator('.transfers .empty'));
+});
+
+test('held payments in the wallet', async ({ page, admin, alice, bob }) => {
+  await addMoney(alice, 9000);
+  await openWallet(page, alice);
+  await pay(page, 6000, bob);
+  await says(page, 'is waiting for a check');
+  await fitsEverywhere(page, toast(page));
+  await coversNothing(page, 100);
+  await coversNothing(page, 200);
+  await sendMoney(alice, bob, 7000);
+  await sql(`update held_transfers set status = 'DECLINED', decided_at = now(),
+    decided_by_user_id = (select id from users where email = '${admin.email}') where amount = 600000`);
+  await reload(page);
+  await says(page, 'Not sent: declined after a check');
+  await fitsEverywhere(page, page.locator('.held'));
+  for (let i = 0; i < 4; i++) await sendMoney(alice, bob, 6000);
+  await pay(page, 6000, bob);
+  await says(page, 'You already have 5 payments waiting for a check.');
+  await fitsEverywhere(page, form(page));
+});
+
+test('held payments on the admin page', async ({ page, admin, alice, bob }) => {
+  await sql('delete from held_transfers');
+  await addMoney(alice, 21_000);
+  await openWallet(page, admin);
+  await button(page, 'Admin').click();
+  const section = page.locator('.held-transfers');
+  await says(page, 'Nothing is waiting.');
+  await fitsEverywhere(page, section);
+  await sendMoney(alice, bob, 20_001);
+  await button(page, 'Your wallet').click();
+  await button(page, 'Admin').click();
+  await expect(section).toContainText('Large amount to someone newLarge total in 24 hours');
+  await fitsEverywhere(page, section);
+  await section.getByRole('button', { name: /^Decline / }).click();
+  await fitsEverywhere(page, section);
+  await button(page, 'Cancel').click();
+  await section.getByRole('button', { name: /^Release / }).click();
+  await fitsEverywhere(page, section);
+  await sendMoney(alice, bob, 1000);
+  await button(page, 'Release 20,001.00 EGP').click();
+  await says(page, "It's still waiting.");
+  await fitsEverywhere(page, section);
+  const end = await holdBack(page, /\/decline$/);
+  await button(page, 'Cancel').click();
+  await section.getByRole('button', { name: /^Decline / }).click();
+  await button(page, 'Decline payment').click();
+  await expect(button(page, 'Declining')).toBeVisible();
+  await fitsEverywhere(page, section);
+  end('continue');
+  await says(page, 'Nothing is waiting.');
 });
 
 test("a wallet on the admin page, and its owner's page while it's frozen", async ({ page, admin, alice }) => {

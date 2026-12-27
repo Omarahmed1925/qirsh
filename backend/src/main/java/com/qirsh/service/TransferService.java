@@ -75,6 +75,22 @@ public class TransferService {
 
         // 3. Check the rules. The balance can't change between this check and the update in step 5,
         //    because we hold the lock. Checking before locking is how wallets go below zero.
+        requireAllowed(from, to, amount, ignoreFreeze);
+
+        // 4. Write the history: one transfer, one debit and one credit of the same amount.
+        Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey));
+        ledger.save(LedgerEntry.debit(transfer));
+        ledger.save(LedgerEntry.credit(transfer));
+        outbox.transferCompleted(transfer);
+
+        // 5. Update the balances. Hibernate writes them at commit, and only then are the locks released.
+        from.debit(amount);
+        to.credit(amount);
+        return transfer;
+    }
+
+    /** Both wallets must be locked. */
+    static void requireAllowed(Wallet from, Wallet to, long amount, boolean ignoreFreeze) {
         if (!ignoreFreeze && !from.isActive()) {
             throw ApiException.unprocessable("WALLET_FROZEN", "Your wallet is frozen, so it can't send money.");
         }
@@ -87,17 +103,6 @@ public class TransferService {
         if (!from.canPay(amount)) {
             throw ApiException.unprocessable("INSUFFICIENT_BALANCE", "Your balance is too low for this transfer.");
         }
-
-        // 4. Write the history: one transfer, one debit and one credit of the same amount.
-        Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey));
-        ledger.save(LedgerEntry.debit(transfer));
-        ledger.save(LedgerEntry.credit(transfer));
-        outbox.transferCompleted(transfer);
-
-        // 5. Update the balances. Hibernate writes them at commit, and only then are the locks released.
-        from.debit(amount);
-        to.credit(amount);
-        return transfer;
     }
 
     private Wallet lock(long walletId) {

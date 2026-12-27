@@ -22,6 +22,24 @@ export interface TransferPage {
   hasMore: boolean;
 }
 
+/** A payment that an admin has to check first, or that was declined. No money has moved. Its id isn't a transfer's id. */
+export interface HeldPayment {
+  id: number;
+  status: 'HELD' | 'DECLINED';
+  counterparty: string;
+  amount: number;
+  createdAt: string;
+}
+
+/** The newest 50. `hasMore` means that there are older ones. */
+export interface HeldPaymentList {
+  items: HeldPayment[];
+  hasMore: boolean;
+}
+
+/** Whether sending ended with a payment that is held or declined, and not with a transfer. */
+export const isHeld = (payment: Transfer | HeldPayment): payment is HeldPayment => !('kind' in payment);
+
 /** A transfer as an admin sees it. `from` is null when someone added money, and `to` when that was taken back. */
 export interface AdminTransfer {
   id: number;
@@ -60,6 +78,23 @@ export interface AdminWallet {
   history: WalletChange[];
   /** Whether there are more than these. */
   hasOlder: boolean;
+}
+
+/** A payment that waits for an admin's decision. */
+export interface AdminHeldPayment {
+  id: number;
+  from: string;
+  to: string;
+  amount: number;
+  createdAt: string;
+  /** Why it waits. At least one. */
+  reasons: ('NEW_RECIPIENT' | 'DAILY_TOTAL')[];
+}
+
+export interface AdminHeldPaymentPage {
+  items: AdminHeldPayment[];
+  page: number;
+  hasMore: boolean;
 }
 
 export type StatementFormat = 'pdf' | 'csv';
@@ -224,11 +259,11 @@ function cannotRepeat(name: string, key: string): ApiError {
 }
 
 /**
- * Pays with one key per payment (which account, who to, and how much), kept in this browser until the server confirms
- * it. If an answer gets lost, paying again is the same request, even in a new tab or after logging in again, so the
+ * Pays with one key per payment (which account, who to, and how much), kept in this browser until the server says what
+ * came of it: the money moved, or an admin checks it first. If an answer gets lost, paying again is the same request, even in a new tab or after logging in again, so the
  * money can't move twice.
  */
-async function pay(to: string | null, amount: number, request: (key: string) => Promise<Transfer>): Promise<Transfer> {
+async function pay<T>(to: string | null, amount: number, request: (key: string) => Promise<T>): Promise<T> {
   const login = token;
   if (login === null) throw loginChanged();
   const name = await storageName(accountOf(login), to, amount);
@@ -237,9 +272,9 @@ async function pay(to: string | null, amount: number, request: (key: string) => 
   const key = keyFor(name, to === null);
   if (!UUID.test(key)) throw cannotRepeat(name, key);
   try {
-    const transfer = await request(key);
+    const answer = await request(key);
     forgetKey(name, key);
-    return transfer;
+    return answer;
   } catch (error) {
     throw (error as ApiError).code === KEY_REUSED ? cannotRepeat(name, key) : error;
   }
@@ -259,14 +294,17 @@ export const api = {
   login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
+  /** Your payments that wait for a check, and those declined in the last 7 days. Newest first. */
+  heldPayments: () => request<HeldPaymentList>('GET', '/transfers/held'),
   /** The months that have a statement, newest first, such as "2026-12". The first one is the current month. */
   statementMonths: () => request<{ months: string[] }>('GET', '/statements').then(({ months }) => months),
   statement: (month: string, format: StatementFormat, signal: AbortSignal) =>
     request<Blob>('GET', `/statements/${month}?format=${format}`, undefined, undefined, { signal }),
   topUp: (amount: number) =>
-    pay(null, amount, (key) => request('POST', '/wallets/me/top-up', { amount }, key)),
+    pay(null, amount, (key) => request<Transfer>('POST', '/wallets/me/top-up', { amount }, key)),
+  /** An unusual payment is held until an admin has checked it. */
   send: (toEmail: string, amount: number) =>
-    pay(toEmail, amount, (key) => request('POST', '/transfers', { toEmail, amount }, key)),
+    pay(toEmail, amount, (key) => request<Transfer | HeldPayment>('POST', '/transfers', { toEmail, amount }, key)),
   /** Everyone's transfers, or one person's if `email` isn't empty. */
   adminTransfers: (email: string, page = 0) =>
     request<AdminTransferPage>('GET', `/admin/transfers?email=${encodeURIComponent(email)}&page=${page}&size=20`),
@@ -276,4 +314,9 @@ export const api = {
   unfreeze: (walletId: number, reason: string) => request<AdminWallet>('POST', `/admin/wallets/${walletId}/unfreeze`, { reason }),
   /** Needs no key: a transfer can only be reversed once, so trying again can't move the money twice. */
   reverse: (transferId: number) => request<AdminTransfer>('POST', `/admin/transfers/${transferId}/reverse`),
+  /** Everyone's payments that wait for a decision, oldest first. */
+  adminHeldPayments: (page = 0) => request<AdminHeldPaymentPage>('GET', `/admin/held-transfers?page=${page}&size=20`),
+  /** Needs no key: a payment can only be decided once. */
+  decide: (heldId: number, decision: 'release' | 'decline') =>
+    request<unknown>('POST', `/admin/held-transfers/${heldId}/${decision}`),
 };

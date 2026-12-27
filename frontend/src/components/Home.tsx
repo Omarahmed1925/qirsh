@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, alreadyWentThrough, api, hasUnconfirmed, session, type Transfer, type Wallet } from '../api';
+import {
+  ApiError, alreadyWentThrough, api, hasUnconfirmed, isHeld, session, type HeldPayment, type HeldPaymentList, type Transfer,
+  type Wallet,
+} from '../api';
 import { formatAmount } from '../money';
 import { Activity } from './Activity';
+import { HeldPayments } from './HeldPayments';
 import { MoneyForm } from './MoneyForm';
 import { Statement } from './Statement';
 import { AlertIcon, Button, useReducedMotion } from './ui';
@@ -33,7 +37,7 @@ function Balance({ piasters }: { piasters: number }) {
   );
 }
 
-export function Home({ entered, message, onLoaded, onMoved }: {
+export function Home({ entered, message, onLoaded, onMoved, onHeld }: {
   /** The person just logged in or opened the wallet, and didn't reload the page. */
   entered: boolean;
   /** Sits above the buttons and the form, so it's seen and covers neither. */
@@ -41,9 +45,12 @@ export function Home({ entered, message, onLoaded, onMoved }: {
   onLoaded: (wallet: Wallet, transfers: Transfer[]) => void;
   /** `balance` was loaded together with the known transfers, so it includes a payment that is among them. */
   onMoved: (transfer: Transfer, alreadyKnown: boolean, balance: number) => void;
+  /** The payment waits for a check, or was declined. No money moved. */
+  onHeld: (payment: HeldPayment) => void;
 }) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [held, setHeld] = useState<HeldPaymentList>({ items: [], hasMore: false });
   const [pages, setPages] = useState({ loaded: 0, hasMore: false });
   const [older, setOlder] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [failure, setFailure] = useState<string | null>(null);
@@ -60,9 +67,10 @@ export function Home({ entered, message, onLoaded, onMoved }: {
   const load = useCallback(async () => {
     setFailure(null);
     try {
-      const [nextWallet, page] = await Promise.all([api.wallet(), api.transfers()]);
+      const [nextWallet, page, nextHeld] = await Promise.all([api.wallet(), api.transfers(), api.heldPayments()]);
       setWallet(nextWallet);
       setTransfers(page.items);
+      setHeld(nextHeld);
       setPages({ loaded: 1, hasMore: page.hasMore });
       onLoaded(nextWallet, page.items);
     } catch (error) {
@@ -145,8 +153,15 @@ export function Home({ entered, message, onLoaded, onMoved }: {
       </div>
       {message}
       {form ? (
-        <MoneyForm key={form} kind={form} balance={wallet.balance} onCheckActivity={load} onCancel={close} onDone={(transfer) => {
+        <MoneyForm key={form} kind={form} balance={wallet.balance} onCheckActivity={load} onCancel={close} onDone={(outcome) => {
           close();
+          if (isHeld(outcome)) {
+            setHeld({ ...held, items: [outcome, ...held.items.filter((p) => p.id !== outcome.id)] });
+            onHeld(outcome);
+            void load();
+            return;
+          }
+          const transfer = outcome;
           const alreadyKnown = alreadyWentThrough(transfer, transfers);
           if (!alreadyKnown) {
             // Show the result now, then let the server confirm it.
@@ -161,6 +176,7 @@ export function Home({ entered, message, onLoaded, onMoved }: {
           <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
         </div>
       )}
+      <HeldPayments list={held} />
       <section className="activity" aria-labelledby="activity-title">
         <div className="activity-head">
           <h2 id="activity-title">Activity</h2>

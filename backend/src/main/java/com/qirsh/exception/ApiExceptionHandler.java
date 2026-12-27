@@ -1,6 +1,7 @@
 package com.qirsh.exception;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -27,6 +28,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    /** The constraints that say an Idempotency-Key was used before. */
+    private static final Set<String> KEY_IS_TAKEN =
+            Set.of("transfers_idempotency_key_key", "held_transfers_idempotency_key_key");
+
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handle(ApiException e) {
         var answer = problem(e.getStatus(), e.getCode(), e.getMessage());
@@ -43,7 +48,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handle(DataIntegrityViolationException e) {
         String constraint = e.getCause() instanceof ConstraintViolationException c ? c.getConstraintName() : null;
-        if ("transfers_idempotency_key_key".equals(constraint)) {
+        if (constraint != null && KEY_IS_TAKEN.contains(constraint)) {
             return handle(ApiException.idempotencyKeyReused());
         }
         return handle((Exception) e);

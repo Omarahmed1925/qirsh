@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,17 +16,22 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.qirsh.dto.HeldTransferResponse;
 import com.qirsh.dto.TransferResponse;
 import com.qirsh.dto.TransferResponse.Kind;
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.HeldStatus;
 import com.qirsh.model.Transfer;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.service.AuthService;
+import com.qirsh.service.HeldTransferService;
 import com.qirsh.service.TransferService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -59,28 +65,46 @@ public class TransferController {
     record TransferPage(List<TransferResponse> items, int page, long totalItems, boolean hasMore) {
     }
 
+    record HeldTransferList(List<HeldTransferResponse> items, boolean hasMore) {
+    }
+
     private final TransferService service;
+    private final HeldTransferService heldTransfers;
     private final TransferRepository transfers;
     private final WalletRepository wallets;
 
-    TransferController(TransferService service, TransferRepository transfers, WalletRepository wallets) {
+    TransferController(TransferService service, HeldTransferService heldTransfers, TransferRepository transfers,
+            WalletRepository wallets) {
         this.service = service;
+        this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.wallets = wallets;
     }
 
     @PostMapping("/transfers")
-    @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Send money to someone by email",
-            description = "Repeat a request with the same Idempotency-Key and the money still moves only once.")
-    TransferResponse send(@AuthenticationPrincipal Jwt login,
+            description = "Repeat a request with the same Idempotency-Key and the money still moves only once. An unusual "
+                    + "payment is held until someone has checked it. Repeating it then says what became of it.")
+    @ApiResponse(responseCode = "201", description = "The money moved",
+            content = @Content(schema = @Schema(implementation = TransferResponse.class)))
+    @ApiResponse(responseCode = "202", description = "The payment waits for a check, and no money has moved",
+            content = @Content(schema = @Schema(implementation = HeldTransferResponse.class)))
+    @ApiResponse(responseCode = "200", description = "The payment was declined after a check, and no money moved",
+            content = @Content(schema = @Schema(implementation = HeldTransferResponse.class)))
+    ResponseEntity<Object> send(@AuthenticationPrincipal Jwt login,
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @Valid @RequestBody TransferRequest request) {
         String toEmail = AuthService.normalize(request.toEmail());
         long to = wallets.findIdByUserEmail(toEmail).orElseThrow(
                 () -> ApiException.notFound("RECIPIENT_NOT_FOUND", "Nobody has an account with this email."));
-        Transfer transfer = service.transfer(walletOf(login), to, request.amount(), idempotencyKey);
-        return TransferResponse.of(transfer, Kind.SENT, toEmail);
+        var sent = heldTransfers.send(walletOf(login), to, request.amount(), idempotencyKey);
+        if (sent.transfer() != null) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(TransferResponse.of(sent.transfer(), Kind.SENT, toEmail));
+        }
+        boolean waits = sent.held().getStatus() == HeldStatus.HELD;
+        return ResponseEntity.status(waits ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(HeldTransferResponse.of(sent.held(), toEmail));
     }
 
     @PostMapping("/wallets/me/top-up")
@@ -104,6 +128,14 @@ public class TransferController {
         var found = transfers.findForWallet(walletId, PageRequest.of(page, size));
         return new TransferPage(found.map(t -> TransferResponse.of(t, walletId)).getContent(),
                 page, found.getTotalElements(), found.hasNext());
+    }
+
+    @GetMapping("/transfers/held")
+    @Operation(summary = "Your payments that were held, newest first",
+            description = "Those that wait for a check, and those declined in the last 7 days. At most the newest 50.")
+    HeldTransferList listHeld(@AuthenticationPrincipal Jwt login) {
+        var found = heldTransfers.listForSender(walletOf(login));
+        return new HeldTransferList(found.getContent(), found.hasNext());
     }
 
     private long walletOf(Jwt login) {
