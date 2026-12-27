@@ -1,5 +1,7 @@
 package com.qirsh.auth;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +26,8 @@ import jakarta.mail.internet.InternetAddress;
 @EnableConfigurationProperties(AppMailProperties.class)
 class Mailer {
 
+    private static final int MAX_PORT = 65_535;
+
     private static final Set<String> THIS_COMPUTER = Set.of("127.0.0.1", "localhost", "::1");
 
     /** What a mail server's answer starts with when it refuses something, such as 550. */
@@ -42,8 +46,49 @@ class Mailer {
             throw new IllegalStateException("Emails to " + smtp.getHost() + " must be encrypted. The 'local' "
                     + "profile turns that off, and is only for a mail server on this computer.");
         }
+        String problem = problemWithAppUrl(properties.appUrl());
+        if (problem != null) {
+            // Without the value, because it could hold a password.
+            throw new IllegalStateException("APP_URL " + problem
+                    + " Set it to the address people open the app at, such as https://your-domain");
+        }
         this.sender = sender;
         this.properties = properties;
+    }
+
+    /**
+     * What to fix, or null if it is only https://, a host and maybe a port. A link is enough to open an account, so
+     * one that travels unencrypted or doesn't work must not be sent.
+     */
+    private static String problemWithAppUrl(String appUrl) {
+        if (appUrl == null || appUrl.isBlank()) {
+            return "is missing.";
+        }
+        URI url;
+        try {
+            url = new URI(appUrl).parseServerAuthority();
+        } catch (URISyntaxException e) {
+            // Its message holds the value, so it isn't passed on.
+            return "isn't a web address.";
+        }
+        boolean https = "https".equals(url.getScheme());
+        if (!https && !"http".equals(url.getScheme())) {
+            return "must begin with https://.";
+        }
+        if (url.getHost() == null) {
+            return "has no host.";
+        }
+        String hostAndPort = url.getScheme() + "://" + url.getHost() + (url.getPort() == -1 ? "" : ":" + url.getPort());
+        if (appUrl.equals(hostAndPort + "/")) {
+            return "ends with a slash, which breaks the links. Remove the slash at the end.";
+        }
+        if (!appUrl.equals(hostAndPort) || url.getPort() == 0 || url.getPort() > MAX_PORT) {
+            return "must be only https://, a host and maybe a port, with nothing before or after them.";
+        }
+        if (!https && !THIS_COMPUTER.contains(url.getHost().replaceAll("[\\[\\]]", ""))) {
+            return "must begin with https://. Plain http:// is only for this computer.";
+        }
+        return null;
     }
 
     void sendLink(String to, String token) {

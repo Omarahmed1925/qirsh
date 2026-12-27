@@ -5,16 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import org.assertj.core.util.Throwables;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.mail.autoconfigure.MailProperties;
 import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.mail.MailParseException;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
@@ -32,7 +37,8 @@ class MailerTest {
 
     @Test
     void aRealMailHostWorksWithTheDefaults() {
-        app.withPropertyValues("MAIL_HOST=smtp.example.com").run(context -> assertThat(context).hasNotFailed());
+        app.withPropertyValues("APP_URL=https://qirsh.example", "MAIL_HOST=smtp.example.com")
+                .run(context -> assertThat(context).hasNotFailed());
     }
 
     @ParameterizedTest
@@ -41,6 +47,64 @@ class MailerTest {
         app.withPropertyValues("spring.profiles.active=local", "MAIL_HOST=" + host).run(context ->
                 assertThatThrownBy(() -> context.getBean(Mailer.class)).rootCause()
                         .hasMessageContaining("Emails to " + host + " must be encrypted"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "", " " })
+    void refusesToStartWithoutAnAppUrl(String url) {
+        withAppUrl(url).run(context -> assertRefused(context, "APP_URL is missing"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "https://qirsh.example", "https://qirsh.example:8443", "http://localhost:5173",
+            "http://127.0.0.1:5173", "http://[::1]:5173" })
+    void startsWithAGoodAppUrl(String url) {
+        withAppUrl(url).run(context -> assertThat(context).hasNotFailed());
+    }
+
+    /** Plain http would send the page and the login unencrypted. */
+    @ParameterizedTest
+    @ValueSource(strings = { "http://qirsh.example", "http://192.168.1.5", "http://localhost.qirsh.example" })
+    void refusesPlainHttpToAnotherComputer(String url) {
+        withAppUrl(url).run(context -> assertRefused(context, "only for this computer", url));
+        withAppUrl(url).withPropertyValues("spring.profiles.active=local")
+                .run(context -> assertRefused(context, "only for this computer", url));
+    }
+
+    @Test
+    void asksToRemoveASlashAtTheEnd() {
+        withAppUrl("https://qirsh.example/")
+                .run(context -> assertRefused(context, "Remove the slash at the end", "https://qirsh.example/"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "https://qirsh.example/app", "https://qirsh.example//", "https://qirsh.example/?",
+            "https://qirsh.example?a=b", "https://qirsh.example?", "https://qirsh.example#top",
+            "https://qirsh.example#", "https://omar@qirsh.example", "https://omar:s3cret@qirsh.example",
+            "https://omar:s3/cret@qirsh.example", "https://@qirsh.example", "https://qirsh .example",
+            "https://qirsh.example ", " https://qirsh.example", "qirsh.example", "qirsh.example:8443",
+            "//qirsh.example", "https:qirsh.example", "https:///app", "https://:8443", "ftp://qirsh.example",
+            "mailto:omar@qirsh.example", "https://qirsh.example:", "https://qirsh.example:0",
+            "https://qirsh.example:65536", "https://qirsh.example:99999999999" })
+    void refusesAnythingButAHostAndPort(String url) {
+        withAppUrl(url).run(context -> assertRefused(context, "APP_URL ", url, "cret"));
+    }
+
+    /** Not withPropertyValues, because that trims the value. */
+    private ApplicationContextRunner withAppUrl(String url) {
+        return url == null ? app : app.withInitializer(context -> context.getEnvironment().getPropertySources()
+                .addFirst(new MapPropertySource("test", Map.of("APP_URL", url))));
+    }
+
+    /** Looks at the whole error, as it goes to the log: the refused value could hold a password. */
+    private static void assertRefused(AssertableApplicationContext context, String why, String... secrets) {
+        assertThat(context).hasFailed();
+        assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(why)
+                .hasMessageContaining("https://your-domain");
+        for (String secret : secrets) {
+            assertThat(Throwables.getStackTrace(context.getStartupFailure())).doesNotContain(secret);
+        }
     }
 
     /** Registration refuses these before they get here. This is the last check, next to the mail library. */

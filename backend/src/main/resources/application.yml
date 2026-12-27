@@ -50,6 +50,10 @@ logging:
 
 server:
   port: ${PORT:8085}
+  # Behind a proxy, the visitor's address comes from X-Forwarded-For, but only if the proxy connects from a private
+  # address or this computer. Otherwise anyone could make one up. For a proxy with a public address, set
+  # server.tomcat.remoteip.internal-proxies.
+  request.header.forwarded.strategy: web-server
 
 app:
   jwt:
@@ -58,9 +62,12 @@ app:
     ttl: 1h
   mail:
     from: ${MAIL_FROM:Qirsh <no-reply@qirsh.example>}
-    # Where links in emails point, without a slash at the end. Never taken from the request: a forged
-    # Host header would send the link's token to someone else's site.
-    app-url: ${APP_URL:http://localhost:5173}
+    # Where links in emails point, such as https://your-domain. The API doesn't start without it. Never taken from
+    # the request: a forged Host header would send the link's token to someone else's site.
+    app-url: ${APP_URL:}
+    # How many different addresses one IP address can ask us to email. Many people can share one, such as an
+    # office or a mobile network.
+    addresses-per-hour: 20
   books-check:
     # Who gets an email when the nightly check finds that the books don't match, or can't run. Left empty, it is
     # only in the log.

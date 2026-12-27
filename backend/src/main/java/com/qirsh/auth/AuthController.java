@@ -15,6 +15,7 @@ import com.qirsh.common.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -63,16 +64,20 @@ class AuthController {
     }
 
     private final AuthService auth;
+    private final EmailLimit emailLimit;
 
-    AuthController(AuthService auth) {
+    AuthController(AuthService auth, EmailLimit emailLimit) {
         this.auth = auth;
+        this.emailLimit = emailLimit;
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(summary = "Email a link that opens an account",
-            description = "The answer is the same whether or not the address already has an account.")
-    EmailSent register(@Valid @RequestBody RegisterRequest request) {
+            description = "The answer is the same whether or not the address already has an account. "
+                    + "TOO_MANY_ADDRESSES means that too many different addresses were asked for from one network.")
+    EmailSent register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        emailLimit.count(http.getRemoteAddr(), request.email());
         return new EmailSent(auth.register(request.email()));
     }
 
