@@ -12,10 +12,32 @@ export interface Transfer {
   counterparty: string | null;
   amount: number;
   createdAt: string;
+  /** The transfer that this one moved back. Null for a normal transfer. */
+  reversesTransferId: number | null;
 }
 
 export interface TransferPage {
   items: Transfer[];
+  page: number;
+  hasMore: boolean;
+}
+
+/** A transfer as an admin sees it. `from` is null when someone added money, and `to` when that was taken back. */
+export interface AdminTransfer {
+  id: number;
+  from: string | null;
+  to: string | null;
+  amount: number;
+  createdAt: string;
+  /** Set on a reversal: the transfer it moved back, and the admin who did it. */
+  reversesTransferId: number | null;
+  admin: string | null;
+  /** Set on a transfer that was moved back: the reversal. */
+  reversalId: number | null;
+}
+
+export interface AdminTransferPage {
+  items: AdminTransfer[];
   page: number;
   hasMore: boolean;
 }
@@ -35,8 +57,20 @@ const OLD_UNCONFIRMED = 'qirsh.unconfirmed';
 let token = sessionStorage.getItem(TOKEN);
 let onLoginEnded = () => {};
 
+/** What a login token says about its account. */
+const claimsOf = (login: string): { sub: string; email: string; role?: string } => {
+  const text = atob(login.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(text, (byte) => byte.charCodeAt(0))));
+};
+
 export const session = {
   exists: () => token !== null,
+  /** Who is logged in. `isAdmin` only decides what the app shows: the API checks the role itself, on every request. */
+  person() {
+    if (token === null) return null;
+    const { email, role } = claimsOf(token);
+    return { email, isAdmin: role === 'ADMIN' };
+  },
   start(value: string) {
     token = value;
     sessionStorage.setItem(TOKEN, value);
@@ -95,8 +129,7 @@ export const forgetLink = () => {
 };
 
 /** The account a login token belongs to. */
-const accountOf = (login: string): string =>
-  JSON.parse(atob(login.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).sub;
+const accountOf = (login: string): string => claimsOf(login).sub;
 
 /**
  * Where a payment's key is stored. Keys outlive the login and the computer may be shared, so the name is a hash that
@@ -195,4 +228,9 @@ export const api = {
     pay(null, amount, (key) => request('POST', '/wallets/me/top-up', { amount }, key)),
   send: (toEmail: string, amount: number) =>
     pay(toEmail, amount, (key) => request('POST', '/transfers', { toEmail, amount }, key)),
+  /** Everyone's transfers, or one person's if `email` isn't empty. */
+  adminTransfers: (email: string, page = 0) =>
+    request<AdminTransferPage>('GET', `/admin/transfers?email=${encodeURIComponent(email)}&page=${page}&size=20`),
+  /** Needs no key: a transfer can only be reversed once, so trying again can't move the money twice. */
+  reverse: (transferId: number) => request<AdminTransfer>('POST', `/admin/transfers/${transferId}/reverse`),
 };

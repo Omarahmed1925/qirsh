@@ -19,6 +19,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailAndEmailVerifiedAtIsNotNull(String email);
 
-    /** {@code verifiedAt} must not be null: Spring Data would then look for accounts that aren't verified. */
-    boolean existsByIdAndStatusAndEmailVerifiedAt(long id, UserStatus status, Instant verifiedAt);
+    /** Empty unless the account has this status and was verified at exactly this moment. */
+    @Query("select u.role from User u where u.id = :id and u.status = :status and u.emailVerifiedAt = :verifiedAt")
+    Optional<Role> findRole(long id, UserStatus status, Instant verifiedAt);
 }

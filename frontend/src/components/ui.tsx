@@ -71,8 +71,11 @@ export const DoneIcon = () => (
   </svg>
 );
 
-/** `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. */
-export interface ToastMessage { id: number; text: string; stays: boolean }
+/**
+ * `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. `failed` means that
+ * something didn't happen.
+ */
+export interface ToastMessage { id: number; text: string; stays: boolean; failed?: boolean }
 
 /**
  * One message at a time. A new one replaces the last. The region is always there, so it gets announced. A message that
@@ -86,9 +89,10 @@ export function Toast({ message, inPage = false, onDone }: {
   const region = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
-    // "Dismiss" is about to go. If it has the focus, the open form or the first button that works gets it.
+    // "Dismiss" is about to go. If it has the focus, the open form or the first button that works gets it. On the admin
+    // page the title does: a button there could be one that moves money.
     if (region.current?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>('.money-form input, main .row button:enabled')?.focus();
+      document.querySelector<HTMLElement>('.money-form input, .admin h1, main .row button:enabled')?.focus();
     }
     onDone();
   }, [onDone]);
@@ -108,7 +112,7 @@ export function Toast({ message, inPage = false, onDone }: {
     <div className={inPage ? 'toast-in-page' : 'toast-region'} role="status" ref={region}>
       {message && (
         <div className="toast" key={message.id}>
-          <p><DoneIcon /><span>{message.text}</span></p>
+          <p>{message.failed ? <AlertIcon /> : <DoneIcon />}<span>{message.text}</span></p>
           {/* Pressing the mouse here leaves the focus where it was. */}
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label="Dismiss">
             <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>

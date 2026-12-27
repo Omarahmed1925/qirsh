@@ -2,8 +2,8 @@
 import type { Page } from '@playwright/test';
 import { fitsEverywhere, resetLook, setLook } from './looks';
 import {
-  KEY_REJECTED, addMoney, alreadyAdded, alreadySent, blockSaving, button, expect, fillIn, form, losing, openWallet, pay,
-  reload, says, submitButton, test, toast, type Person,
+  KEY_REJECTED, addMoney, alreadyAdded, alreadySent, blockSaving, button, expect, fillIn, findTransfers, form, losing,
+  openWallet, pay, reload, reverseButton, row, says, sendMoney, submitButton, test, toast, type Person,
 } from './support';
 
 /** On a phone, while a message stays and wherever the page is scrolled: no control, and no note, is under it. */
@@ -86,6 +86,20 @@ test.describe('with the 3D card', () => {
     await says(page, alreadyAdded(100));
     await fitsEverywhere(page, toast(page));
   });
+
+  test('the card can be turned back on the admin page, before the wallet has loaded', async ({ page, admin }) => {
+    await openWallet(page, admin);
+    await page.route('**/api/wallets/me', () => {}); // never answered
+    await page.reload();
+    await button(page, 'Show latest entries').click();
+    await button(page, 'Admin').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible();
+    await button(page, 'Show the front').focus();
+    await page.keyboard.press('Enter');
+    await expect(button(page, 'Show the front')).toHaveCount(0);
+    await expect(button(page, 'Show latest entries'), 'its back would say "Nothing yet"').toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Admin' }), "the focus isn't lost").toBeFocused();
+  });
 });
 
 test('a short message is one line on a phone, with "Dismiss" beside it', async ({ page, alice }) => {
@@ -126,3 +140,37 @@ for (const kind of ['sending', 'adding'] as const) {
     await fitsEverywhere(page, form(page).locator('.banner'));
   });
 }
+
+test('the admin page', async ({ page, admin, alice, bob, carol }) => {
+  await addMoney(alice, 1000);
+  const spent = await sendMoney(alice, bob, 75);
+  await sendMoney(bob, carol, 1);
+  const payment = await sendMoney(alice, carol, 150);
+  await openWallet(page, admin);
+  await fitsEverywhere(page, page.locator('header'));
+  await button(page, 'Admin').click();
+  await fitsEverywhere(page, page.locator('header'));
+  await findTransfers(page, alice.email);
+  await reverseButton(page, spent).click();
+  await button(page, 'Reverse 75.00 EGP').click();
+  await expect(row(page, spent)).toContainText("doesn't have enough money left");
+  await fitsEverywhere(page, row(page, spent));
+
+  await reverseButton(page, payment).click();
+  await fitsEverywhere(page, row(page, payment));
+  await button(page, 'Reverse 150.00 EGP').click();
+  await expect(row(page, payment)).toContainText('Reversed by #');
+  await fitsEverywhere(page, row(page, payment));
+  await fitsEverywhere(page, page.locator('.transfers li').first());
+
+  for (let i = 1; i <= 20; i++) await addMoney(alice, i);
+  await findTransfers(page, alice.email);
+  await page.route(/\/api\/admin\/transfers\?.*page=1/, (route) => route.abort());
+  await button(page, 'Show older').click();
+  await says(page, "Older transfers didn't load.");
+  await fitsEverywhere(page, page.locator('.older'));
+
+  await findTransfers(page, 'nobody@example.com');
+  await says(page, 'No transfers for this email.');
+  await fitsEverywhere(page, page.locator('.empty'));
+});

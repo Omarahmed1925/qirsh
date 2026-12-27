@@ -16,7 +16,7 @@ class FakeStorage {
 }
 
 const ALICE = 'alice@example.com', CAROL = 'carol@example.com', BOB = 'bob@example.com';
-const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, amount: 15_000, createdAt: '2026-12-25T10:00:00Z' };
+const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, amount: 15_000, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null };
 
 /** What the API gives at login. Every login gets another token. */
 let logins = 0;

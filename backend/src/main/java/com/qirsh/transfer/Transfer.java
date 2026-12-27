@@ -3,6 +3,7 @@ package com.qirsh.transfer;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.qirsh.user.User;
 import com.qirsh.wallet.Wallet;
 
 import jakarta.persistence.Column;
@@ -45,6 +46,15 @@ public class Transfer {
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** The transfer that this one moved back. Null for a normal transfer. */
+    @Column(name = "reverses_transfer_id")
+    private Long reversesTransferId;
+
+    /** The admin who made this reversal. Null for a normal transfer. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reversed_by_user_id")
+    private User reversedBy;
+
     protected Transfer() {
     }
 
@@ -59,6 +69,11 @@ public class Transfer {
         return this.from.getId().equals(from.getId())
                 && this.to.getId().equals(to.getId())
                 && this.amount == amount;
+    }
+
+    void markAsReversalOf(Transfer first, User admin) {
+        this.reversesTransferId = first.id;
+        this.reversedBy = admin;
     }
 
     public Long getId() {
@@ -83,5 +98,9 @@ public class Transfer {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getReversesTransferId() {
+        return reversesTransferId;
     }
 }

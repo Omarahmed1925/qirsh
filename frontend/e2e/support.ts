@@ -58,6 +58,17 @@ export async function addMoney(person: Person, pounds: number) {
     { Authorization: `Bearer ${person.token}`, 'Idempotency-Key': randomUUID() });
 }
 
+/** Pays through the API. Returns the transfer's number. */
+export async function sendMoney(from: Person, to: Person, pounds: number): Promise<number> {
+  const { id } = await post<{ id: number }>('/transfers', { toEmail: to.email, amount: pounds * 100 },
+    { Authorization: `Bearer ${from.token}`, 'Idempotency-Key': randomUUID() });
+  return id;
+}
+
+/** The only way to become an admin, or to stop being one. It ends the login, so the person's `token` no longer works. */
+export const setRole = (person: Person, role: 'ADMIN' | 'USER') =>
+  sql(`update users set role = '${role}' where email = '${person.email}'`);
+
 /** In whole piasters, from the database. */
 export const balanceOf = async (person: Person) => Number(await sql(
   `select w.balance from wallets w join users u on u.id = w.user_id where u.email = '${person.email}'`));
@@ -88,6 +99,8 @@ interface Fixtures {
   alice: Person;
   bob: Person;
   carol: Person;
+  /** Has a wallet too. The `token` is from before the role changed. */
+  admin: Person;
 }
 
 async function prepare(context: BrowserContext, pageErrors: string[], webgl: boolean) {
@@ -131,6 +144,11 @@ export const test = base.extend<Options & Fixtures>({
   alice: async ({}, use) => use(await openAccount('alice')),
   bob: async ({}, use) => use(await openAccount('bob')),
   carol: async ({}, use) => use(await openAccount('carol')),
+  admin: async ({}, use) => {
+    const admin = await openAccount('mona');
+    await setRole(admin, 'ADMIN');
+    await use(admin);
+  },
 });
 
 // ---------- the app ----------
@@ -182,6 +200,23 @@ export async function pay(page: Page, pounds: number, to?: Person) {
   await fillIn(page, pounds, to);
   await submitButton(page).click();
 }
+
+/** Logs in as an admin and opens the admin page, with only one person's transfers. */
+export async function openAdmin(page: Page, admin: Person, about: Person) {
+  await openWallet(page, admin);
+  await button(page, 'Admin').click();
+  await expect(heading(page, 'Admin')).toBeVisible();
+  await findTransfers(page, about.email);
+}
+export async function findTransfers(page: Page, email: string) {
+  await field(page, 'Email').fill(email);
+  await button(page, 'Find transfers').click();
+}
+/** A transfer on the admin page. */
+export const row = (page: Page, id: number) =>
+  page.locator('.transfers li', { has: page.locator('.when', { hasText: new RegExp(`^#${id},`) }) });
+export const reverseButton = (page: Page, id: number) => button(page, `Reverse #${id}`);
+export const REVERSAL = /\/api\/admin\/transfers\/\d+\/reverse$/;
 
 export const NO_ANSWER = "We didn't hear back. Try again";
 export const alreadySent = (pounds: number) =>

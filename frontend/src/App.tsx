@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { forgetLink, linkToken, session, type Transfer, type Wallet } from './api';
 import { announce, describe } from './components/Activity';
+import { Admin } from './components/Admin';
 import { Auth } from './components/Auth';
 import { Home } from './components/Home';
 import { LinkPage, type Entry } from './components/LinkPage';
@@ -31,9 +32,12 @@ function openLink() {
   return token;
 }
 
+const ADMIN = '#admin';
+
 export function App() {
   const [link, setLink] = useState(openLink); // before loggedIn, which it can end
   const [loggedIn, setLoggedIn] = useState(session.exists);
+  const [atAdmin, setAtAdmin] = useState(() => location.hash === ADMIN);
   const [entry, setEntry] = useState<Entry>('register');
   const [notice, setNotice] = useState<string | null>(null);
   const [draftEmail, setDraftEmail] = useState('');
@@ -65,6 +69,7 @@ export function App() {
       const token = openLink();
       if (token !== null) leave(null);
       setLink(token);
+      setAtAdmin(location.hash === ADMIN);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -93,8 +98,22 @@ export function App() {
 
   const entries = useMemo(
     () => recent.map((t) => ({ label: describe(t), amount: signed(t.kind, t.amount) })), [recent]);
-  const email = wallet?.email ?? draftEmail;
-  const flip = () => { if (loggedIn) setFlipped((f) => !f); };
+  const person = loggedIn ? session.person() : null;
+  const admin = person?.isAdmin === true;
+  const adminPage = admin && atAdmin;
+  const email = person?.email ?? draftEmail;
+  // The back of the card shows the wallet's entries. The admin page can open before the wallet has loaded, and then the
+  // card can only be turned to its front.
+  const canFlip = loggedIn && (!adminPage || wallet !== null || flipped);
+  const flip = () => {
+    if (!canFlip) return;
+    setFlipped((f) => !f);
+    // The button is about to go. If it has the focus, the page's title gets it.
+    if (adminPage && !wallet && document.activeElement?.matches('.stage .button')) {
+      document.querySelector<HTMLElement>('.admin h1')?.focus({ preventScroll: true });
+    }
+  };
+  const inPageToast = <Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />;
 
   return (
     <div className="app">
@@ -104,21 +123,29 @@ export function App() {
             <Stage email={email} walletId={wallet?.id ?? null} entries={entries} flipped={flipped} onFlip={flip}
               event={event} still={still} />
           </Suspense>
-          {loggedIn && (
+          {canFlip && (
             <Button kind="quiet" onClick={flip}>{flipped ? 'Show the front' : 'Show latest entries'}</Button>
           )}
         </CardFallback>
       </div>
       <div className="side">
         <header>
-          <span className="account">{wallet?.email}</span>
+          <span className="account">{person?.email}</span>
+          {/* Changing the hash runs onHash above, and so does the browser's Back button. */}
+          {admin && (
+            <Button kind="quiet" onClick={() => { location.hash = adminPage ? '' : ADMIN; }}>
+              {adminPage ? 'Your wallet' : 'Admin'}
+            </Button>
+          )}
           <ThemeButton />
           {loggedIn && <Button kind="quiet" onClick={() => leave(null)}>Log out</Button>}
         </header>
         <main>
-          {loggedIn
-            ? <Home onLoaded={onLoaded} onMoved={onMoved}
-                message={<Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />} />
+          {adminPage
+            ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
+                onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
+            : loggedIn
+            ? <Home onLoaded={onLoaded} onMoved={onMoved} message={inPageToast} />
             : link !== null
               ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
                   forgetLink();

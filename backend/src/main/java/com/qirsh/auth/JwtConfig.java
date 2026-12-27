@@ -66,17 +66,17 @@ class JwtConfig {
     }
 
     /**
-     * Also checks, on every request, that the account is still active, and was verified at the moment the token
-     * says. Otherwise a suspended user could keep moving money until their token expires, and so could whoever
-     * used an account before the owner of its address took it over.
+     * Also checks, on every request, that the account is still active, was verified at the moment the token says, and
+     * still has the token's role. Otherwise a suspended user could keep moving money until their token expires, and
+     * so could whoever used an account before the owner of its address took it over, or an admin who was removed.
      */
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtKey, UserRepository users) {
-        // A token without the claim is refused first: a null would match the accounts that aren't verified.
         OAuth2TokenValidator<Jwt> accountIsActive = token ->
                 token.getClaim(VERIFIED_AT) instanceof Number verifiedAt
-                        && users.existsByIdAndStatusAndEmailVerifiedAt(Long.parseLong(token.getSubject()),
-                                UserStatus.ACTIVE, Instant.ofEpochMilli(verifiedAt.longValue()))
+                        && users.findRole(Long.parseLong(token.getSubject()), UserStatus.ACTIVE,
+                                Instant.ofEpochMilli(verifiedAt.longValue()))
+                                .filter(role -> role.name().equals(token.getClaimAsString("role"))).isPresent()
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();

@@ -32,6 +32,13 @@ abstract class ApiTestSupport {
         return accessToken(verify(linkFor(email), PASSWORD).andExpect(status().isOk()));
     }
 
+    /** Opens an account, makes it an admin the only way there is, and logs in. Returns the login token. */
+    String registerAdmin(String email) throws Exception {
+        register(email);
+        db.update("update users set role = 'ADMIN' where email = ?", email);
+        return accessToken(login(email, PASSWORD).andExpect(status().isOk()));
+    }
+
     /** Asks for a link and returns its token from the email. */
     String linkFor(String email) throws Exception {
         askForLink(email).andExpect(status().isAccepted());

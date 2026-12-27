@@ -14,7 +14,9 @@ public record TransferResponse(
         @Schema(description = "Whole piasters, always positive", example = "15000") long amount,
         String currency,
         TransferStatus status,
-        Instant createdAt) {
+        Instant createdAt,
+        @Schema(description = "Set when an admin moved an earlier transfer back: that transfer's id.", nullable = true)
+        Long reversesTransferId) {
 
     public enum Kind { SENT, RECEIVED, TOP_UP }
 
@@ -28,6 +30,6 @@ public record TransferResponse(
 
     static TransferResponse of(Transfer transfer, Kind kind, String counterparty) {
         return new TransferResponse(transfer.getId(), kind, counterparty, transfer.getAmount(),
-                "EGP", transfer.getStatus(), transfer.getCreatedAt());
+                "EGP", transfer.getStatus(), transfer.getCreatedAt(), transfer.getReversesTransferId());
     }
 }

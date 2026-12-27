@@ -35,9 +35,9 @@ const whatSticksOut = (target: Locator) => target.evaluate((element) => {
   return found;
 });
 
-/** Light and dark, on a phone and a desktop, at 100% and 200% text. Also: the page never shows a code. */
+/** Light and dark, on a phone and a desktop, at 100% and 200% text. Also: the page never shows a code. #412 is a transfer. */
 export async function fitsEverywhere(page: Page, target: Locator = page.locator('main')) {
-  expect(await page.locator('main').innerText(), 'no status number and no code').not.toMatch(/\b[45]\d\d\b|[A-Z]+_[A-Z]+/);
+  expect(await page.locator('main').innerText(), 'no status number and no code').not.toMatch(/(?<!#)\b[45]\d\d\b|[A-Z]+_[A-Z]+/);
   for (const text of [100, 200] as const) {
     for (const width of [390, 1440] as const) {
       for (const theme of ['light', 'dark'] as const) {

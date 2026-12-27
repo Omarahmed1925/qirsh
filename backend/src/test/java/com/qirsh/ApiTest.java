@@ -100,6 +100,47 @@ class ApiTest extends ApiTestSupport {
         mvc.perform(as(token, get("/wallets/me"))).andExpect(status().isUnauthorized());
     }
 
+    /** A removed admin loses access on their next request, and a new one has to log in again. */
+    @Test
+    void aRoleChangeEndsTheLoginAtOnce() throws Exception {
+        String email = newEmail();
+        String asUser = register(email);
+        mvc.perform(as(asUser, get("/admin/transfers"))).andExpect(status().isForbidden());
+
+        db.update("update users set role = 'ADMIN' where email = ?", email);
+        mvc.perform(as(asUser, get("/admin/transfers"))).andExpect(status().isUnauthorized());
+        mvc.perform(as(asUser, get("/wallets/me"))).andExpect(status().isUnauthorized());
+        String asAdmin = accessToken(login(email, PASSWORD).andExpect(status().isOk()));
+        mvc.perform(as(asAdmin, get("/admin/transfers"))).andExpect(status().isOk());
+
+        db.update("update users set role = 'USER' where email = ?", email);
+        mvc.perform(as(asAdmin, get("/admin/transfers"))).andExpect(status().isUnauthorized());
+        String asUserAgain = accessToken(login(email, PASSWORD).andExpect(status().isOk()));
+        mvc.perform(as(asUserAgain, get("/admin/transfers"))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void nobodyBecomesAnAdminThroughTheApi() throws Exception {
+        String email = newEmail();
+        String role = "\"role\":\"ADMIN\"";
+        postJson("/auth/register", "{\"email\":\"%s\",%s}".formatted(email, role)).andExpect(status().isAccepted());
+        String link = mail.sentTo(email).getLast().token();
+        String verified = accessToken(postJson("/auth/verify",
+                "{\"token\":\"%s\",\"password\":\"%s\",%s}".formatted(link, PASSWORD, role)).andExpect(status().isOk()));
+        String loggedIn = accessToken(postJson("/auth/login",
+                "{\"email\":\"%s\",\"password\":\"%s\",%s}".formatted(email, PASSWORD, role)).andExpect(status().isOk()));
+
+        for (String token : new String[] { verified, loggedIn }) {
+            mvc.perform(as(token, get("/admin/transfers"))).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
+        assertThat(db.queryForObject("select role from users where email = ?", String.class, email)).isEqualTo("USER");
+    }
+
+    private ResultActions postJson(String path, String json) throws Exception {
+        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
     @Test
     void refusesBadRegistrations() throws Exception {
         askForLink("nope").andExpect(status().isBadRequest())

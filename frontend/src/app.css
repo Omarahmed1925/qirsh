@@ -135,13 +135,36 @@ main > .banner { margin-bottom: var(--s6); }
 .day h3 { font-size: var(--text-s); font-weight: 560; color: var(--ink-2); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 /* The amount moves under the name when large text leaves no room beside it. */
 .day li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s4); padding: var(--s3) 0 0; }
-.day .who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
-.day .amount { font-weight: 640; font-stretch: 112%; font-variant-numeric: tabular-nums; }
+.day .who, .transfers .who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+.day .amount, .transfers .amount { font-weight: 640; font-stretch: 112%; font-variant-numeric: tabular-nums; }
 .day .amount.in { color: var(--money-in); }
 .day time { flex-basis: 100%; font-size: var(--text-s); color: var(--ink-2); }
 .older { display: grid; justify-items: start; gap: var(--s2); margin-top: var(--s6); }
 
 .failed { display: grid; justify-items: start; gap: var(--s4); }
+
+/* ---------- admin ---------- */
+
+.admin > section { margin-top: var(--s8); }
+.admin .toast-in-page .toast { margin: var(--s4) 0 0; }
+/* Centered, the button lines up with the input: the field has one line above it and one below. */
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s3); }
+.find .field { flex: 1 1 14rem; }
+.transfers .failed, .transfers .skeleton { margin-top: var(--s6); }
+.transfers li { margin-top: var(--s4); }
+.transfers .email { display: inline-block; max-width: 100%; }
+.transfers .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--s4); }
+.transfers .when, .status { min-width: 0; font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
+.status .icon { vertical-align: -0.2em; }
+/* So its word ends where the amounts do, also when large text moves it to a line of its own. The target keeps its size, but
+   takes less room, so a row stays closer to itself than to the next one. */
+.transfers .line .button { margin-block: calc(-1 * var(--s3)); margin-inline-start: auto; padding-inline-end: 0; }
+.question { margin-top: var(--s2); padding: var(--s3); border-inline-start: 4px solid var(--primary); background: var(--raised); }
+.question p { font-weight: 640; overflow-wrap: anywhere; }
+.question .row { margin-top: var(--s3); }
+/* Narrower, so "Reversing" fits on a phone at 200% text. */
+.question .button { padding-inline: var(--s4); }
+.refusal .note { margin-top: var(--s2); overflow-wrap: anywhere; }
 
 /* Hidden for the first 200 ms, so a fast load never flashes grey boxes. */
 .skeleton { display: grid; gap: var(--s4); animation: appear var(--medium) 200ms both; }
@@ -189,4 +212,6 @@ main > .banner { margin-bottom: var(--s6); }
   .stage > .button { bottom: 0; }
   .side { padding-top: var(--s2); }
   .side > main { padding-top: var(--s6); margin-inline: auto; }
+  /* An admin has a third button. The email gets its own line, so the buttons stay together. */
+  .side > header:has(.button:nth-of-type(3)) .account { flex-basis: 100%; }
 }

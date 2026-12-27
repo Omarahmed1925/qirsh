@@ -6,7 +6,10 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+
+import jakarta.persistence.LockModeType;
 
 public interface TransferRepository extends JpaRepository<Transfer, Long> {
 
@@ -22,4 +25,29 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
             """,
             countQuery = "select count(t) from Transfer t where t.from.id = :walletId or t.to.id = :walletId")
     Page<Transfer> findForWallet(long walletId, Pageable pageable);
+
+    /** Newest first. An empty email means everyone's transfers. */
+    @Query(value = """
+            select new com.qirsh.transfer.AdminTransferResponse(t.id, sender.email, receiver.email, t.amount,
+                t.createdAt, t.reversesTransferId, admin.email, reversal.id)
+            from Transfer t
+            left join t.from.user sender
+            left join t.to.user receiver
+            left join t.reversedBy admin
+            left join Transfer reversal on reversal.reversesTransferId = t.id
+            where :email = '' or sender.email = :email or receiver.email = :email
+            order by t.id desc
+            """,
+            countQuery = """
+            select count(t) from Transfer t left join t.from.user sender left join t.to.user receiver
+            where :email = '' or sender.email = :email or receiver.email = :email
+            """)
+    Page<AdminTransferResponse> findForAdmin(String email, Pageable pageable);
+
+    /** SELECT ... FOR UPDATE: anyone else who wants to reverse this transfer waits until our transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Transfer t where t.id = :id")
+    Optional<Transfer> findByIdForUpdate(long id);
+
+    boolean existsByReversesTransferId(long transferId);
 }

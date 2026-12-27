@@ -2,8 +2,13 @@ import type { Transfer } from '../api';
 import { formatAmount } from '../money';
 import { signed } from '../stage/format';
 
-export const describe = (t: Transfer) =>
-  t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
+export function describe(t: Transfer) {
+  if (t.reversesTransferId) {
+    // The money went back, so whoever sends it now had received it before.
+    return `Reversal: ${t.counterparty === null ? 'added money' : `payment ${t.kind === 'SENT' ? 'from' : 'to'} ${t.counterparty}`}`;
+  }
+  return t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
+}
 
 /** What to say after a payment. `alreadyKnown` means an earlier try had gone through, so nothing moved just now. */
 export function announce(t: Transfer, alreadyKnown: boolean) {
