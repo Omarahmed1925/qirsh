@@ -75,10 +75,14 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
             """)
     AmountsSent sumSentAfter(Instant time, long fromId, long toId);
 
-    /** Whether one wallet had paid another by this time. A released payment counts here, a reversal doesn't. */
+    /**
+     * Whether one wallet had paid another by this time. A released payment counts here. A reversal doesn't, and neither does
+     * a payment that was reversed: it may have gone to a thief.
+     */
     @Query("""
             select count(t) > 0 from Transfer t
             where t.from.id = :fromId and t.to.id = :toId and t.createdAt <= :time and t.reversesTransferId is null
+                and not exists (select r.id from Transfer r where r.reversesTransferId = t.id)
             """)
     boolean hasPaidUntil(Instant time, long fromId, long toId);
 }

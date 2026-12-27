@@ -160,6 +160,21 @@ class HeldTransferTest extends ApiTestSupport {
         idOf(send(alice, bobEmail, "" + OVER));
     }
 
+    /** Otherwise a thief who had to give the money back would be trusted a day later. */
+    @Test
+    void someoneWhosePaymentWasReversedIsStillNew() throws Exception {
+        topUp(alice, 5_000_000);
+        long payment = idOf(send(alice, bobEmail, "100"));
+        idOf(mvc.perform(as(admin, post("/admin/transfers/" + payment + "/reverse"))));
+        letTimePass(aliceEmail, "25 hours");
+        heldIdOf(send(alice, bobEmail, "" + OVER));
+
+        // Only a payment that Bob could keep makes him known.
+        idOf(send(alice, bobEmail, "100"));
+        letTimePass(aliceEmail, "25 hours");
+        idOf(send(alice, bobEmail, "" + OVER));
+    }
+
     @Test
     void aTopUpAndADirectTransferAreNeverHeld() throws Exception {
         idOf(topUp(alice, 100_000_000));
