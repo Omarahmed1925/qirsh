@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AdminTransfers } from './AdminTransfers';
+import { AdminWallets } from './AdminWallets';
 import { Heading } from './ui';
 
 /** The admin page. Each feature adds one section here and brings its own component. */
@@ -15,6 +16,7 @@ export function Admin({ message, onDone, onFailed }: {
     <div className="admin">
       <Heading>Admin</Heading>
       {message}
+      <AdminWallets onDone={onDone} onFailed={onFailed} />
       <AdminTransfers onDone={onDone} onFailed={onFailed} />
     </div>
   );

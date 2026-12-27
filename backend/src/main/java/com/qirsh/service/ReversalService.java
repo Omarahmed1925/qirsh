@@ -56,7 +56,9 @@ public class ReversalService {
         Transfer reversal;
         try {
             // A random key: with one that can be guessed, a user could take it first and block the reversal.
-            reversal = service.transfer(receiver, sender, first.getAmount(), UUID.randomUUID());
+            // It ignores a freeze. Otherwise an admin would have to unfreeze a thief's wallet first, and the thief
+            // could spend the money before it goes back.
+            reversal = service.transfer(receiver, sender, first.getAmount(), UUID.randomUUID(), true);
         } catch (ApiException e) {
             throw forAdmin(e, first);
         }
@@ -73,7 +75,6 @@ public class ReversalService {
             // Only a person can run out: the system wallet pays any amount.
             case "INSUFFICIENT_BALANCE" -> first.getTo().getUser().getEmail()
                     + " doesn't have enough money left, so nothing was moved.";
-            case "WALLET_FROZEN", "RECIPIENT_UNAVAILABLE" -> "One of these wallets is frozen, so nothing was moved.";
             default -> refusal.getMessage();
         };
         return new ApiException(refusal.getStatus(), refusal.getCode(), message);

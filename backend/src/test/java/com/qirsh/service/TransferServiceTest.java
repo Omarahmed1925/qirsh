@@ -155,6 +155,23 @@ class TransferServiceTest {
     }
 
     @Test
+    void aTransferCanIgnoreAFreezeButNoOtherRule() {
+        long alice = walletWith(1_000);
+        long bob = walletWith(1_000);
+        db.update("update wallets set status = 'FROZEN' where id = ?", alice);
+
+        service.transfer(alice, bob, 400, UUID.randomUUID(), true);
+        service.transfer(bob, alice, 100, UUID.randomUUID(), true);
+        assertThat(balance(alice)).isEqualTo(700);
+        assertThat(balance(bob)).isEqualTo(1_300);
+
+        assertRefused(() -> service.transfer(alice, bob, 701, UUID.randomUUID(), true), "INSUFFICIENT_BALANCE");
+        assertRefused(() -> service.transfer(alice, alice, 1, UUID.randomUUID(), true), "SAME_WALLET");
+        assertRefused(() -> service.transfer(alice, bob, 0, UUID.randomUUID(), true), "INVALID_AMOUNT");
+        assertThat(balance(alice)).isEqualTo(700);
+    }
+
+    @Test
     void refusesSendingToYourself() {
         long alice = walletWith(1_000);
         assertRefused(() -> send(alice, alice, 100), "SAME_WALLET");

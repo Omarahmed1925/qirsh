@@ -39,6 +39,15 @@ public class TransferService {
      */
     @Transactional
     public Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey) {
+        return transfer(fromId, toId, amount, idempotencyKey, false);
+    }
+
+    /**
+     * The same, and {@code ignoreFreeze} lets the money leave or reach a frozen wallet. It is only for giving money
+     * back, so it can't be called from outside this package.
+     */
+    @Transactional
+    Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey, boolean ignoreFreeze) {
         if (amount <= 0) {
             throw ApiException.badRequest("INVALID_AMOUNT", "The amount must be more than zero.");
         }
@@ -66,10 +75,10 @@ public class TransferService {
 
         // 3. Check the rules. The balance can't change between this check and the update in step 5,
         //    because we hold the lock. Checking before locking is how wallets go below zero.
-        if (!from.isActive()) {
+        if (!ignoreFreeze && !from.isActive()) {
             throw ApiException.unprocessable("WALLET_FROZEN", "Your wallet is frozen, so it can't send money.");
         }
-        if (!to.isActive()) {
+        if (!ignoreFreeze && !to.isActive()) {
             throw ApiException.unprocessable("RECIPIENT_UNAVAILABLE", "This wallet can't receive money right now.");
         }
         if (!from.getCurrency().equals(to.getCurrency())) {

@@ -42,6 +42,26 @@ export interface AdminTransferPage {
   hasMore: boolean;
 }
 
+/** One freeze or unfreeze: what the wallet became, why, and the admin who did it. */
+export interface WalletChange {
+  id: number;
+  status: Wallet['status'];
+  reason: string;
+  admin: string;
+  createdAt: string;
+}
+
+/** A wallet as an admin sees it: without its balance. */
+export interface AdminWallet {
+  id: number;
+  email: string;
+  status: Wallet['status'];
+  /** The newest 100 changes, newest first. */
+  history: WalletChange[];
+  /** Whether there are more than these. */
+  hasOlder: boolean;
+}
+
 export type StatementFormat = 'pdf' | 'csv';
 
 /** `code` is stable and comes from the API. OFFLINE means we never heard back, so the outcome is unknown. */
@@ -250,6 +270,10 @@ export const api = {
   /** Everyone's transfers, or one person's if `email` isn't empty. */
   adminTransfers: (email: string, page = 0) =>
     request<AdminTransferPage>('GET', `/admin/transfers?email=${encodeURIComponent(email)}&page=${page}&size=20`),
+  adminWallet: (email: string) => request<AdminWallet>('GET', `/admin/wallets?email=${encodeURIComponent(email)}`),
+  /** These two are never repeated by themselves: another admin may have changed the wallet since. */
+  freeze: (walletId: number, reason: string) => request<AdminWallet>('POST', `/admin/wallets/${walletId}/freeze`, { reason }),
+  unfreeze: (walletId: number, reason: string) => request<AdminWallet>('POST', `/admin/wallets/${walletId}/unfreeze`, { reason }),
   /** Needs no key: a transfer can only be reversed once, so trying again can't move the money twice. */
   reverse: (transferId: number) => request<AdminTransfer>('POST', `/admin/transfers/${transferId}/reverse`),
 };

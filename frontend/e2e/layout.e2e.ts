@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { fitsEverywhere, resetLook, setLook } from './looks';
 import {
   KEY_REJECTED, TRANSFER_LIST, addMoney, alreadyAdded, alreadySentAddFirst, amountNote, blockSaving, button, damageKeys,
-  expect, fillIn, findTransfers, form, holdBack, losing, openWallet, pay, reload, reverseButton, row, says, sendMoney,
+  expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, reverseButton, row, says, sendMoney,
   submitButton, test, toast, type Person,
 } from './support';
 
@@ -199,4 +199,36 @@ test('the admin page', async ({ page, admin, alice, bob, carol }) => {
   await findTransfers(page, 'nobody@example.com');
   await says(page, 'No transfers for this email.');
   await fitsEverywhere(page, page.locator('.empty'));
+});
+
+test("a wallet on the admin page, and its owner's page while it's frozen", async ({ page, admin, alice }) => {
+  const wallet = page.locator('.wallet');
+  const submit = wallet.locator('form button[type=submit]');
+  await openWallet(page, admin);
+  await button(page, 'Admin').click();
+  await fitsEverywhere(page, page.locator('.wallets'));
+  await page.getByLabel("Owner's email").fill('nobody@example.com');
+  await button(page, 'Find wallet').click();
+  await says(page, 'Nobody has an account with this email.');
+  await fitsEverywhere(page, page.locator('.wallets'));
+  await page.getByLabel("Owner's email").fill(alice.email);
+  await button(page, 'Find wallet').click();
+  await button(page, 'Freeze wallet').click();
+  await submit.click();
+  await says(page, 'Enter a reason.');
+  await fitsEverywhere(page, submit);
+
+  await page.getByLabel('Reason').fill('x'.repeat(500));
+  await page.route(/\/freeze$/, async (route) => { await route.fetch(); await route.abort(); });
+  await submit.click();
+  await says(page, 'Check the wallet before you try again.');
+  await fitsEverywhere(page, submit);
+  await submit.click();
+  await expect(wallet.locator('.state')).toHaveText('Frozen');
+  await fitsEverywhere(page, wallet.locator('.state'));
+  await fitsEverywhere(page, wallet.locator('.reason'));
+
+  await logOutAndIn(page, alice);
+  await says(page, 'Your wallet is frozen.');
+  await fitsEverywhere(page, page.locator('main .banner'));
 });

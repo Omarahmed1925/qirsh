@@ -57,6 +57,11 @@ public class Wallet {
         balance = Math.subtractExact(balance, amount);
     }
 
+    /** Only for a wallet that is locked. Otherwise a payment under way could miss it. */
+    public void changeStatus(WalletStatus status) {
+        this.status = status;
+    }
+
     public Long getId() {
         return id;
     }

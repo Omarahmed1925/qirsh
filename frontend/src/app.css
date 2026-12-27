@@ -142,7 +142,7 @@ h2 { font-size: var(--text-l); font-weight: 680; }
   overflow-wrap: anywhere;
 }
 .balance small { font-size: 0.36em; font-weight: 560; font-stretch: 100%; letter-spacing: 0; color: var(--ink-2); }
-main > .banner { margin-bottom: var(--s6); }
+main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 
 .activity { margin-top: var(--s12); }
 /* "Download statement" goes below the heading when large text leaves no room beside it. Its form gets a row of its own. */
@@ -188,17 +188,25 @@ main > .banner { margin-bottom: var(--s6); }
 .transfers .failed, .transfers .skeleton { margin-top: var(--s6); }
 .transfers li { margin-top: var(--s4); }
 .transfers .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--s4); }
-.transfers .when, .status { min-width: 0; font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
+.transfers .when, .wallets .when, .status { min-width: 0; font-size: var(--text-s); color: var(--ink-2); overflow-wrap: anywhere; }
 .status .icon { vertical-align: -0.2em; }
 /* So its word ends where the amounts do, also when large text moves it to a line of its own. The target keeps its size, but
    takes less room, so a row stays closer to itself than to the next one. */
 .transfers .line .button { margin-block: calc(-1 * var(--s3)); margin-inline-start: auto; padding-inline-end: 0; }
 .question { margin-top: var(--s2); padding: var(--s3); border-inline-start: 4px solid var(--primary); background: var(--raised); }
-.question p { font-weight: 640; overflow-wrap: anywhere; }
+.question > p { font-weight: 640; overflow-wrap: anywhere; }
 .question .row { margin-top: var(--s3); }
 /* Narrower, so "Reversing" fits on a phone at 200% text. */
 .question .button { padding-inline: var(--s4); }
 .refusal .note { margin-top: var(--s2); overflow-wrap: anywhere; }
+.wallets .failed, .wallets .skeleton, .wallet { margin-top: var(--s6); }
+.wallet .line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.wallet .who, .wallet .reason { overflow-wrap: anywhere; }
+.state, .wallet .what { font-weight: 640; }
+.state .icon { vertical-align: -0.2em; }
+.wallet h3 { margin-top: var(--s4); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--text-s); font-weight: 560; color: var(--ink-2); }
+.wallet li { margin-top: var(--s3); }
+.wallet > .note { margin-top: var(--s3); }
 
 /* Hidden for the first 200 ms, so a fast load never flashes grey boxes. */
 .skeleton { display: grid; gap: var(--s4); animation: appear var(--medium) 200ms both; }

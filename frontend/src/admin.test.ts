@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe as group, expect, it, vi } from 'vitest';
-import type { AdminTransfer, Transfer } from './api';
+import type { AdminTransfer, AdminWallet, Transfer } from './api';
 
 // App loads the 3D card lazily, and Node can't draw it.
 vi.mock('./stage/Stage', () => ({ default: () => null }));
@@ -118,5 +118,27 @@ group('the words on the admin page', () => {
     // The list was loaded again before the answer came: for everyone, or for someone else.
     expect(withReversal(after, back)).toEqual(after);
     expect(withReversal([other], back)).toEqual([other]);
+  });
+});
+
+group('freezing a wallet', () => {
+  it.each([
+    ['', 'Enter a reason.'], ['  \n', 'Enter a reason.'], [' ok ', null],
+    ['x'.repeat(500), null], ['x'.repeat(501), 'Use at most 500 characters.'],
+    ['\u{1F512}'.repeat(500), null], // two units each in JavaScript, and one character
+  ])('checks a reason (%#)', async (reason, problem) => {
+    const { reasonProblem } = await import('./components/AdminWallets');
+    expect(reasonProblem(reason)).toBe(problem);
+  });
+
+  it('keeps the newest of two answers about a wallet', async () => {
+    const { newer } = await import('./components/AdminWallets');
+    const change = (id: number) => ({ id, status: 'FROZEN' as const, reason: 'r', admin: 'a@x.com', createdAt: '2026-12-25T10:00:00Z' });
+    const before: AdminWallet = { id: 7, email: 'bob@x.com', status: 'ACTIVE', history: [], hasOlder: false };
+    const after: AdminWallet = { ...before, status: 'FROZEN', history: [change(3)] };
+    expect(newer(before, after)).toBe(after);
+    expect(newer(after, before)).toBe(after);
+    const other = { ...before, id: 8 };
+    expect(newer(other, after), 'the admin searched for someone else').toBe(other);
   });
 });

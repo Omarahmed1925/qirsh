@@ -30,7 +30,7 @@ const time = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
 });
 /** "pm" never goes to a line of its own. */
-const shownTime = (iso: string) => time.format(new Date(iso)).replace(/\s(?=[ap]m$)/, '\u00a0');
+export const shownTime = (iso: string) => time.format(new Date(iso)).replace(/\s(?=[ap]m$)/, '\u00a0');
 
 export function AdminTransfers({ onDone, onFailed }: {
   onDone: (message: string) => void;

@@ -116,16 +116,18 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
       onDone(await (sending ? api.send(person, value!) : api.topUp(value!)));
     } catch (error) {
       const { code, message, fields } = error as ApiError;
-      if (code === KEY_REUSED) {
-        setRepeat(null);
-        // Still busy, so nobody can try again while they look at an old list.
+      const frozen = code === 'WALLET_FROZEN' || (!sending && code === 'RECIPIENT_UNAVAILABLE');
+      if (code === KEY_REUSED || frozen) {
+        if (!frozen) setRepeat(null);
+        // Still busy, so nobody can try again while they look at an old list, or before the page says it's frozen.
         setBusy('Checking');
         await onCheckActivity();
       }
       setBusy(null);
       if (code === 'OFFLINE') {
         show({ form: `We didn't hear back. Try again: even if it went through, it won't be ${sending ? 'sent' : 'added'} twice.` });
-      } else if (ABOUT_THE_RECIPIENT.includes(code)) show({ to: message });
+      } else if (frozen && !sending) show({ form: "Your wallet is frozen, so you can't add money." });
+      else if (ABOUT_THE_RECIPIENT.includes(code)) show({ to: message });
       else if (code === 'INSUFFICIENT_BALANCE') show({ amount: refusedForBalance(balanceNow.current) });
       else if (fields?.toEmail || fields?.amount) show({ to: fields.toEmail, amount: fields.amount });
       else show({ form: message });

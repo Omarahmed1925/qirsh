@@ -52,6 +52,7 @@ export function Home({ entered, message, onLoaded, onMoved }: {
   const topUpButton = useRef<HTMLButtonElement>(null);
   /** The form that was just closed. Its button takes the focus. */
   const closed = useRef<typeof form>(null);
+  const frozenBanner = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   /** The button that was pressed is gone, so the title takes the focus when the wallet appears or fails to. */
   const takeFocus = useRef(entered);
@@ -102,8 +103,8 @@ export function Home({ entered, message, onLoaded, onMoved }: {
     if (form || !closed.current) return;
     const opener = closed.current === 'send' ? sendButton : topUpButton;
     closed.current = null;
-    // Sending the whole balance disables "Send money", and a disabled button can't take the focus.
-    (opener.current?.disabled ? topUpButton : opener).current?.focus();
+    // Sending the whole balance disables "Send money", and a disabled button can't take the focus. A freeze disables both.
+    (frozenBanner.current ?? (opener.current?.disabled ? topUpButton : opener).current)?.focus();
   }, [form]);
 
   const loaded = wallet !== null;
@@ -134,7 +135,14 @@ export function Home({ entered, message, onLoaded, onMoved }: {
       <h1 className="balance-label" ref={title} tabIndex={-1}>Your balance</h1>
       <Balance piasters={wallet.balance} />
       {failure && <p className="banner danger" role="alert"><AlertIcon /> This may be out of date. {failure}</p>}
-      {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so money can't move in or out.</p>}
+      {/* Always on the page, because a screen reader reads out only what changes in a region it already knows. */}
+      <div role="status">
+        {frozen && (
+          <p className="banner" ref={frozenBanner} tabIndex={-1}>
+            <AlertIcon /> Your wallet is frozen. You can't send, add or receive money until an admin unfreezes it.
+          </p>
+        )}
+      </div>
       {message}
       {form ? (
         <MoneyForm key={form} kind={form} balance={wallet.balance} onCheckActivity={load} onCancel={close} onDone={(transfer) => {

@@ -92,6 +92,26 @@ class ReversalTest extends ApiTestSupport {
         assertThat(systemBalance()).isEqualTo(before + 7_000);
     }
 
+    /** Otherwise an admin would have to unfreeze a thief's wallet first, and the thief could spend the money. */
+    @Test
+    void getsPastAFreezeAndTheWalletStaysFrozen() throws Exception {
+        long topUp = idOf(topUp(alice, 2_000));
+        long payment = idOf(send(alice, bobEmail, "1000"));
+
+        freeze(bobEmail);
+        reverse(admin, payment).andExpect(status().isCreated());
+        assertThat(List.of(balance(aliceEmail), balance(bobEmail))).containsExactly(2_000L, 0L);
+        assertThat(isFrozen(bobEmail)).isTrue();
+
+        long second = idOf(send(alice, adminEmail, "500"));
+        freeze(aliceEmail);
+        reverse(registerAdmin(newEmail()), second).andExpect(status().isCreated());
+        assertThat(balance(aliceEmail)).isEqualTo(2_000);
+        reverse(admin, topUp).andExpect(status().isCreated());
+        assertThat(balance(aliceEmail)).isZero();
+        assertThat(isFrozen(aliceEmail)).isTrue();
+    }
+
     /** Bob has nothing left after the first reversal. The second must still hear that it was reversed already. */
     @RepeatedTest(10)
     @Timeout(60)
@@ -197,16 +217,14 @@ class ReversalTest extends ApiTestSupport {
     }
 
     @Test
-    void refusesWhenEitherWalletIsFrozen() throws Exception {
-        String message = "One of these wallets is frozen, so nothing was moved.";
+    void refusesWhenTheMoneyIsSpentAndTheWalletIsFrozen() throws Exception {
         topUp(alice, 1_000);
         long payment = idOf(send(alice, bobEmail, "1000"));
+        send(bob, adminEmail, "1").andExpect(status().isCreated());
+        freeze(bobEmail);
 
-        freeze(bobEmail, true);
-        assertRefused(admin, payment, 422, "WALLET_FROZEN", message);
-        freeze(bobEmail, false);
-        freeze(aliceEmail, true);
-        assertRefused(admin, payment, 422, "RECIPIENT_UNAVAILABLE", message);
+        assertRefused(admin, payment, 422, "INSUFFICIENT_BALANCE",
+                bobEmail + " doesn't have enough money left, so nothing was moved.");
     }
 
     @Test
@@ -369,8 +387,12 @@ class ReversalTest extends ApiTestSupport {
         return db.queryForObject("select count(*) from transfers where reverses_transfer_id = ?", Long.class, transferId);
     }
 
-    private void freeze(String email, boolean frozen) {
-        db.update("update wallets set status = ? where user_id = ?", frozen ? "FROZEN" : "ACTIVE", userId(email));
+    private void freeze(String email) {
+        db.update("update wallets set status = 'FROZEN' where user_id = ?", userId(email));
+    }
+
+    private boolean isFrozen(String email) {
+        return db.queryForObject("select status = 'FROZEN' from wallets where user_id = ?", Boolean.class, userId(email));
     }
 
     /** Runs each on its own thread, released together. */
