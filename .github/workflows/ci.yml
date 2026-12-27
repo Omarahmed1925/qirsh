@@ -48,6 +48,12 @@ jobs:
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # At the same time, because one after the other takes too long. These are the projects in playwright.config.ts: one
+    # that is missing here doesn't run.
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     defaults:
       run:
         working-directory: frontend
@@ -65,11 +71,11 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       # Playwright's version is in package-lock.json, and each version has its own browsers.
-      - run: npx playwright install --with-deps --only-shell
-      - run: npm run e2e
+      - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
+      - run: npm run e2e -- --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: failed-browser-tests
+          name: failed-browser-tests-${{ matrix.browser }}
           path: frontend/test-results/
           retention-days: 7
