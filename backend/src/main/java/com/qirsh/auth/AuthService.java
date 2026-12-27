@@ -48,6 +48,7 @@ public class AuthService {
     private final UserRepository users;
     private final WalletRepository wallets;
     private final SentEmailRepository emails;
+    private final LoginAttemptsRepository attempts;
     private final Mailer mailer;
     private final TransactionTemplate transaction;
     private final PasswordEncoder passwords;
@@ -55,11 +56,13 @@ public class AuthService {
     private final JwtProperties properties;
     private final String unknownUserHash;
 
-    AuthService(UserRepository users, WalletRepository wallets, SentEmailRepository emails, Mailer mailer,
-            TransactionTemplate transaction, PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties) {
+    AuthService(UserRepository users, WalletRepository wallets, SentEmailRepository emails,
+            LoginAttemptsRepository attempts, Mailer mailer, TransactionTemplate transaction,
+            PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties) {
         this.users = users;
         this.wallets = wallets;
         this.emails = emails;
+        this.attempts = attempts;
         this.mailer = mailer;
         this.transaction = transaction;
         this.passwords = passwords;
@@ -136,6 +139,7 @@ public class AuthService {
             if (isNew) {
                 wallets.save(new Wallet(users.save(owner)));
             }
+            clearWrongPasswords(hash(link.getEmail()));
             return owner;
         });
         return logIn(user);
@@ -156,15 +160,47 @@ public class AuthService {
         }
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Not one transaction: the count has to stay when the login is refused, and BCrypt is slow, so we don't hold a
+     * database connection while it runs.
+     */
     public Token login(String email, String password) {
-        User user = users.findByEmail(normalize(email)).orElse(null);
+        String address = normalize(email);
+        String emailHash = hash(address);
+        // Counted as wrong before checking, so of many guesses at once only the allowed number is checked.
+        LoginAttempts tries = transaction.execute(tx -> countAsWrong(emailHash));
+        User user = users.findByEmail(address).orElse(null);
         // Hash even when the email is unknown, so response time doesn't reveal who has an account.
         boolean matches = passwords.matches(password, user == null ? unknownUserHash : user.getPasswordHash());
         if (user == null || !matches) {
+            requireNoWait(tries);
             throw ApiException.unauthorized("BAD_CREDENTIALS", "The email or password is wrong.");
         }
+        transaction.executeWithoutResult(tx -> clearWrongPasswords(emailHash));
         return logIn(user);
+    }
+
+    private LoginAttempts countAsWrong(String emailHash) {
+        attempts.lock(emailHash);
+        LoginAttempts tries = attempts.findById(emailHash).orElseGet(() -> new LoginAttempts(emailHash));
+        requireNoWait(tries);
+        tries.addWrongPassword(Instant.now());
+        return attempts.save(tries);
+    }
+
+    private void clearWrongPasswords(String emailHash) {
+        attempts.lock(emailHash);
+        attempts.deleteById(emailHash);
+    }
+
+    private static void requireNoWait(LoginAttempts tries) {
+        Instant now = Instant.now();
+        if (tries.mustWait(now)) {
+            long seconds = tries.secondsLeft(now);
+            long minutes = Math.ceilDiv(seconds, 60);
+            throw ApiException.tooManyRequests("TOO_MANY_LOGINS", "Too many wrong passwords. Try again in "
+                    + (minutes == 1 ? "1 minute." : minutes + " minutes."), seconds);
+        }
     }
 
     private Token logIn(User user) {
@@ -188,10 +224,10 @@ public class AuthService {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private static String hash(String token) {
+    private static String hash(String text) {
         try {
             return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

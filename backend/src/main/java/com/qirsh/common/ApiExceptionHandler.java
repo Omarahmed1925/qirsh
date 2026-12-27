@@ -29,7 +29,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handle(ApiException e) {
-        return problem(e.getStatus(), e.getCode(), e.getMessage());
+        var answer = problem(e.getStatus(), e.getCode(), e.getMessage());
+        Long seconds = e.getRetryAfterSeconds();
+        if (seconds == null) {
+            return answer;
+        }
+        ProblemDetail body = answer.getBody();
+        body.setProperty("retryAfterSeconds", seconds);
+        return ResponseEntity.status(e.getStatus()).header(HttpHeaders.RETRY_AFTER, seconds.toString()).body(body);
     }
 
     /** Two requests raced past a check and the database's unique constraint stopped the second. */

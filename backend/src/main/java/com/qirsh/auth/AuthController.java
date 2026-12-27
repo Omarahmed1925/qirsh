@@ -93,7 +93,8 @@ class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Log in")
+    @Operation(summary = "Log in", description = "After 5 wrong passwords, logins for that email are refused for "
+            + "15 minutes with TOO_MANY_LOGINS. retryAfterSeconds says how long is left.")
     Token login(@Valid @RequestBody LoginRequest request) {
         return auth.login(request.email(), request.password());
     }
