@@ -47,6 +47,14 @@ async function openTab() {
 }
 
 const unconfirmed = () => [...disk.items].filter(([name]) => name !== 'theme');
+/** Loses this payment once, so its key is stored, and then changes that key. */
+async function storeKey(pay: () => Promise<unknown>, value: string) {
+  answer = lost;
+  await expect(pay()).rejects.toMatchObject({ code: 'OFFLINE' });
+  disk.setItem(unconfirmed()[0]![0], value);
+  keys = [];
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 beforeEach(() => {
   disk = new FakeStorage();
@@ -140,6 +148,54 @@ describe.each(payments)('%s', (_, pay, notSaved) => {
     expect(keys[1]).toMatch(/^[0-9a-f-]{36}$/);
     expect(keys[1]).not.toBe(keys[0]);
   });
+
+  it.each([
+    ['a word', 'abc'],
+    ['empty', ''],
+    ['text that cannot be a header', 'مفتاح\n'],
+    ['a UUID with something after it', '0b9f3a52-6c1d-4e8f-9a7b-2d5c8e1f4a60\n'],
+    ['a UUID without its hyphens', '0b9f3a526c1d4e8f9a7b2d5c8e1f4a60'],
+    ['a UUID with a letter that is not a hex digit', '0b9f3a52-6c1d-4e8f-9a7b-2d5c8e1f4a6g'],
+  ])('sends nothing and deletes the stored key when it is damaged: %s', async (_, damaged) => {
+    const { api, session } = await openTab();
+    session.start(newToken('2', ALICE));
+    await storeKey(() => pay(api), damaged);
+    answer = confirmed;
+    await expect(pay(api)).rejects.toMatchObject({
+      code: 'IDEMPOTENCY_KEY_REUSED',
+      message: "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.",
+    });
+    expect(keys).toEqual([]);
+    expect(unconfirmed()).toEqual([]);
+  });
+
+  it('gives the next try one new key after a damaged one, also when it is made twice at the same time', async () => {
+    const { api, session } = await openTab();
+    session.start(newToken('2', ALICE));
+    await storeKey(() => pay(api), 'abc');
+    await expect(pay(api)).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    // Neither is answered before both have left.
+    const late = heldAnswer();
+    answer = () => late.promise.then((response) => response.clone());
+    const both = Promise.all([pay(api), pay(api)]);
+    await vi.waitFor(() => expect(keys).toHaveLength(2));
+    late.resolve(await confirmed());
+    await both;
+    expect(keys[0]).toMatch(UUID);
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(unconfirmed()).toEqual([]);
+  });
+
+  it.each(['0b9f3a52-6c1d-4e8f-9a7b-2d5c8e1f4a60', '0B9F3A52-6C1D-4E8F-9A7B-2D5C8E1F4A60'])(
+    'sends a stored UUID unchanged: %s', async (key) => {
+      const { api, session } = await openTab();
+      session.start(newToken('2', ALICE));
+      await storeKey(() => pay(api), key);
+      answer = confirmed;
+      await expect(pay(api)).resolves.toEqual(TRANSFER);
+      expect(keys).toEqual([key]);
+      expect(unconfirmed()).toEqual([]);
+    });
 
   it.each(['getItem', 'removeItem'] as const)(
     'returns the transfer although storage fails in %s after the server confirmed (003: 7)', async (method) => {
@@ -367,13 +423,30 @@ it.each([
   expect(alreadyWentThrough({ ...TRANSFER, id }, loaded.map((other) => ({ ...TRANSFER, id: other })))).toBe(expected);
 });
 
-it('says what happened, and how to pay again when an earlier try had already gone through (003: 1)', async () => {
-  const { announce } = await import('./components/Activity');
+describe('says what happened, and how to pay again when an earlier try had already gone through (003: 1)', () => {
   const added: Transfer = { ...TRANSFER, kind: 'TOP_UP', counterparty: null };
-  expect(announce(TRANSFER, true)).toBe(
-    'Your earlier 150.00 EGP had already gone through, so nothing more was moved. To pay again, send it once more.');
-  expect(announce(added, true)).toBe(
-    'Your earlier 150.00 EGP had already gone through, so nothing more was moved. To add more, add it once more.');
-  expect(announce(TRANSFER, false)).toBe(`Sent 150.00 EGP to ${BOB}`);
-  expect(announce(added, false)).toBe('Added 150.00 EGP');
+  const EARLIER = 'Your earlier 150.00 EGP had already gone through, so nothing more was moved.';
+
+  it.each([
+    ['one piaster short', 14_999, 'To pay again, add money first, then send it once more.'],
+    ['zero', 0, 'To pay again, add money first, then send it once more.'],
+    ['just enough', 15_000, 'To pay again, send it once more.'],
+    ['more than enough', 15_001, 'To pay again, send it once more.'],
+  ])('sending, with a balance that is %s', async (_, balance, next) => {
+    const { announce } = await import('./components/Activity');
+    expect(announce(TRANSFER, true, balance)).toBe(`${EARLIER} ${next}`);
+  });
+
+  it.each([0, 14_999, 15_000])('adding money, with a balance of %i', async (balance) => {
+    const { announce } = await import('./components/Activity');
+    expect(announce(added, true, balance)).toBe(`${EARLIER} To add more, add it once more.`);
+  });
+
+  it('at any balance when the money moved just now', async () => {
+    const { announce } = await import('./components/Activity');
+    for (const balance of [0, 15_000]) {
+      expect(announce(TRANSFER, false, balance)).toBe(`Sent 150.00 EGP to ${BOB}`);
+      expect(announce(added, false, balance)).toBe('Added 150.00 EGP');
+    }
+  });
 });

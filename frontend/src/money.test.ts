@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { amountProblem, formatAmount, parseAmount } from './money';
+import { amountProblem, formatAmount, parseAmount, refusedForBalance } from './money';
 
 it.each([
   ['150', 15_000], ['150.5', 15_050], ['150.05', 15_005], ['0.01', 1], ['1,250.75', 125_075], [' 7 ', 700],
@@ -25,8 +25,16 @@ it('explains what is wrong with an amount', () => {
 });
 
 it('says what to do when there is nothing to send (003, note 2)', () => {
-  expect(amountProblem('0.01', 0)).toBe('You have 0.00 EGP. Add money first.');
+  expect(amountProblem('0.01', 0)).toBe('You have 0.00 EGP. Choose Cancel, then Add money.');
   expect(amountProblem('0', 0)).toBe('The amount must be more than zero.');
+});
+
+it('says what to do when the server refuses a payment for the balance', () => {
+  expect(refusedForBalance(0)).toBe('Your balance is too low for this transfer. Choose Cancel, then Add money.');
+  for (const balance of [1, 20_000]) {
+    expect(refusedForBalance(balance)).toBe(
+      'Your balance is too low for this transfer. Enter less, or choose Cancel, then Add money.');
+  }
 });
 
 it('lets an unconfirmed payment through above the balance, and nothing else (003: 4)', () => {

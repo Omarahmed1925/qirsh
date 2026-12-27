@@ -36,7 +36,8 @@ export function Home({ message, onLoaded, onMoved }: {
   /** Sits above the buttons and the form, so it's seen and covers neither. */
   message: ReactNode;
   onLoaded: (wallet: Wallet, transfers: Transfer[]) => void;
-  onMoved: (transfer: Transfer, alreadyKnown: boolean) => void;
+  /** `balance` was loaded together with the known transfers, so it includes a payment that is among them. */
+  onMoved: (transfer: Transfer, alreadyKnown: boolean, balance: number) => void;
 }) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
@@ -129,7 +130,7 @@ export function Home({ message, onLoaded, onMoved }: {
             // Show the result now, then let the server confirm it.
             setWallet({ ...wallet, balance: wallet.balance + (transfer.kind === 'SENT' ? -transfer.amount : transfer.amount) });
           }
-          onMoved(transfer, alreadyKnown);
+          onMoved(transfer, alreadyKnown, wallet.balance);
           void load();
         }} />
       ) : (

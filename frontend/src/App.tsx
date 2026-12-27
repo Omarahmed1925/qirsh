@@ -88,9 +88,9 @@ export function App() {
     setEvent({ id: nextId(), type: 'welcome' });
   }
 
-  function onMoved(t: Transfer, alreadyKnown: boolean) {
+  function onMoved(t: Transfer, alreadyKnown: boolean, balance: number) {
     const id = nextId();
-    setToast({ id, text: announce(t, alreadyKnown), stays: alreadyKnown });
+    setToast({ id, text: announce(t, alreadyKnown, balance), stays: alreadyKnown });
     if (alreadyKnown) return;
     setFlipped(false);
     setEvent(t.kind === 'SENT' ? { id, type: 'send', toEmail: t.counterparty ?? '' } : { id, type: 'top-up' });

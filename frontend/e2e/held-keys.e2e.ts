@@ -1,22 +1,26 @@
 /** A key that is held down never sends money that nobody meant to send. Runs in all three browsers. */
 import type { Locator, Page } from '@playwright/test';
 import {
-  NO_ANSWER, PAYMENT, addMoney, alreadySent, button, expect, field, fillIn, form, losing, openWallet, pay, quiet, reload,
-  says, submitButton, test, toast,
+  NO_ANSWER, PAYMENT, addMoney, alreadyAdded, alreadySent, button, expect, field, fillIn, form, losing, openWallet, pay,
+  quiet, reload, says, submitButton, test as base, toast, type Person,
 } from './support';
 
 declare global {
-  interface Window { keydowns: [key: string, repeat: boolean][] }
+  interface Window { keydowns: [key: string, repeat: boolean][]; keyups: number }
 }
 
 type Key = 'Enter' | 'Space';
 
-// The form relies on the browser marking a held key as repeating. Without that, these tests would prove nothing.
-test.beforeEach('the browser marks a held key as repeating', async ({ page, alice }) => {
-  await page.addInitScript(() => {
+/** Whether the browser marks a held key as repeating. The three tested here do, and the form must not depend on it. */
+const test = base.extend<{ marksRepeats: boolean }>({ marksRepeats: [true, { option: true }] });
+
+// Without this, a test would prove nothing: it must know what the form gets to hear.
+test.beforeEach('the browser marks a held key as repeating, or never does', async ({ page, alice, marksRepeats }) => {
+  await page.addInitScript((marks) => {
+    if (!marks) Object.defineProperty(KeyboardEvent.prototype, 'repeat', { get: () => false });
     window.keydowns = [];
     addEventListener('keydown', (e) => window.keydowns.push([e.code, e.repeat]), { capture: true });
-  });
+  }, marksRepeats);
   await addMoney(alice, 200);
   await openWallet(page, alice);
   await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); window.keydowns = []; });
@@ -24,9 +28,8 @@ test.beforeEach('the browser marks a held key as repeating', async ({ page, alic
     for (let i = 0; i < 3; i++) await page.keyboard.down(key);
     await page.keyboard.up(key);
   }
-  expect(await page.evaluate(() => window.keydowns)).toEqual([
-    ['Enter', false], ['Enter', true], ['Enter', true], ['Space', false], ['Space', true], ['Space', true],
-  ]);
+  expect(await page.evaluate(() => window.keydowns)).toEqual(['Enter', 'Space'].flatMap(
+    (key) => [[key, false], [key, marksRepeats], [key, marksRepeats]]));
 });
 
 /** Holds a key as a keyboard does: after a moment it repeats, about 30 times a second. */
@@ -171,4 +174,75 @@ test("Space pressed outside the form and let go on its button sends nothing", as
   await quiet(page);
   expect(keys).toEqual([]);
   await formIsOpen(page, submitButton(page));
+});
+
+test.describe('in a browser that never marks a repeat', () => {
+  test.use({ marksRepeats: false });
+
+  /** A message that stays, and a form with 3.00 under it. "Dismiss" has the focus. */
+  async function formUnderMessage(page: Page, to?: Person) {
+    await losing(page, 'the answer', () => pay(page, 2));
+    await reload(page);
+    await pay(page, 2);
+    await says(page, alreadyAdded(2));
+    await fillIn(page, 3, to);
+    await button(page, 'Dismiss').focus();
+  }
+
+  for (const kind of ['sending', 'adding'] as const) {
+    test(`Enter or Space held on "Dismiss" does nothing in the form, ${kind}`, async ({ page, keys, bob }) => {
+      const first = field(page, kind === 'sending' ? 'To' : 'Amount');
+      for (const key of ['Enter', 'Space'] as const) {
+        await formUnderMessage(page, kind === 'sending' ? bob : undefined);
+        const before = keys.length;
+        await hold(page, key);
+        await expect(toast(page), key).toHaveCount(0);
+        expect(keys, key).toHaveLength(before);
+        await formIsOpen(page, first);
+        await expect(first, `${key} typed nothing`).toHaveValue(kind === 'sending' ? bob.email : '3');
+
+        await field(page, 'Amount').press('Enter');
+        await expect(form(page)).toHaveCount(0);
+        expect(keys, `${key} let go, then Enter pressed`).toHaveLength(before + 1);
+      }
+    });
+
+    test(`Enter works again if the window lost the focus while it was down, ${kind}`, async ({ page, keys, bob }) => {
+      await formUnderMessage(page, kind === 'sending' ? bob : undefined);
+      const before = keys.length;
+      await page.keyboard.down('Enter');
+      await expect(toast(page)).toHaveCount(0);
+      // Another document takes the keyboard, so the key is let go over there.
+      await page.evaluate(() => {
+        window.keyups = 0;
+        addEventListener('keyup', () => { window.keyups++; }, { capture: true });
+        const other = document.body.appendChild(document.createElement('iframe'));
+        other.contentWindow!.focus();
+        other.focus();
+      });
+      await expect(page.locator('iframe')).toBeFocused();
+      await page.keyboard.up('Enter');
+      expect(await page.evaluate(() => window.keyups), 'the page never saw it let go').toBe(0);
+      expect(keys).toHaveLength(before);
+
+      await field(page, 'Amount').press('Enter');
+      await expect(form(page)).toHaveCount(0);
+      expect(keys).toHaveLength(before + 1);
+    });
+  }
+
+  test("Space pressed outside the form and let go on its button sends nothing", async ({ page, keys, bob }) => {
+    await fillIn(page, 3, bob);
+    await button(page, 'Log out').focus();
+    await page.keyboard.down('Space');
+    await submitButton(page).focus();
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+    await quiet(page);
+    expect(keys).toEqual([]);
+    await formIsOpen(page, submitButton(page));
+    await press(page, 'Space');
+    await formIsClosed(page);
+    expect(keys, 'pressed again').toHaveLength(1);
+  });
 });

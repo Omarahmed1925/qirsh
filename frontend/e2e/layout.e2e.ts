@@ -2,8 +2,9 @@
 import type { Page } from '@playwright/test';
 import { fitsEverywhere, resetLook, setLook } from './looks';
 import {
-  KEY_REJECTED, addMoney, alreadyAdded, alreadySent, blockSaving, button, expect, fillIn, findTransfers, form, losing,
-  openWallet, pay, reload, reverseButton, row, says, sendMoney, submitButton, test, toast, type Person,
+  KEY_REJECTED, TRANSFER_LIST, addMoney, alreadyAdded, alreadySentAddFirst, amountNote, blockSaving, button, damageKeys,
+  expect, fillIn, findTransfers, form, holdBack, losing, openWallet, pay, reload, reverseButton, row, says, sendMoney,
+  submitButton, test, toast, type Person,
 } from './support';
 
 /** On a phone, while a message stays and wherever the page is scrolled: no control, and no note, is under it. */
@@ -45,7 +46,7 @@ test('the message about an earlier payment', async ({ page, context, alice, bob 
   await fitsEverywhere(page, form(page));
 
   await submitButton(page).click();
-  await says(page, alreadySent(700));
+  await says(page, alreadySentAddFirst(700));
   await expect(toast(page)).toBeInViewport({ ratio: 1 });
   const { nodes } = await (await context.newCDPSession(page)).send('Accessibility.getFullAXTree');
   const regions = nodes.filter((node) => node.role?.value === 'status');
@@ -54,7 +55,7 @@ test('the message about an earlier payment', async ({ page, context, alice, bob 
     expect(region.properties, 'a polite live region').toContainEqual(
       expect.objectContaining({ name: 'live', value: expect.objectContaining({ value: 'polite' }) }));
   }
-  expect(nodes.filter((node) => node.role?.value === 'StaticText').map((node) => node.name?.value)).toContain(alreadySent(700));
+  expect(nodes.filter((node) => node.role?.value === 'StaticText').map((node) => node.name?.value)).toContain(alreadySentAddFirst(700));
 
   await fitsEverywhere(page, toast(page));
   await coversNothing(page, 100);
@@ -70,9 +71,34 @@ test('an empty wallet with an unconfirmed payment', async ({ page, alice, bob })
   await expect(button(page, 'Send money')).toBeEnabled();
   await fitsEverywhere(page, page.locator('main > .row'));
   await pay(page, 60, bob);
-  await says(page, 'You have 0.00 EGP. Add money first.');
+  await says(page, 'You have 0.00 EGP. Choose Cancel, then Add money.');
   await fitsEverywhere(page, form(page));
 });
+
+test('a payment the server refuses for the balance', async ({ page, alice, bob }) => {
+  await addMoney(alice, 200);
+  await openWallet(page, alice);
+  await sendMoney(alice, bob, 100);
+  await pay(page, 150, bob);
+  await expect(amountNote(page)).toContainText('Enter less, or choose Cancel, then Add money.');
+  await fitsEverywhere(page, form(page));
+});
+
+for (const kind of ['sending', 'adding'] as const) {
+  test(`the button while the activity loads, ${kind}`, async ({ page, alice, bob }) => {
+    await addMoney(alice, 100);
+    await openWallet(page, alice);
+    await losing(page, 'the request', () => pay(page, 20, kind === 'sending' ? bob : undefined));
+    await damageKeys(page);
+    const end = await holdBack(page, TRANSFER_LIST);
+    await submitButton(page).click();
+    await expect(submitButton(page)).toHaveText('Checking');
+    await fitsEverywhere(page, form(page));
+    await expect(submitButton(page)).toHaveText('Checking');
+    end('continue');
+    await says(page, KEY_REJECTED);
+  });
+}
 
 test.describe('with the 3D card', () => {
   test.use({ webgl: true });

@@ -10,13 +10,18 @@ export function describe(t: Transfer) {
   return t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
 }
 
-/** What to say after a payment. `alreadyKnown` means an earlier try had gone through, so nothing moved just now. */
-export function announce(t: Transfer, alreadyKnown: boolean) {
+/**
+ * What to say after a payment. `alreadyKnown` means an earlier try had gone through, so nothing moved just now. `balance`
+ * decides how to pay again, so it must already include that earlier payment.
+ */
+export function announce(t: Transfer, alreadyKnown: boolean, balance: number) {
   const amount = `${formatAmount(t.amount)} EGP`;
   const sent = t.kind === 'SENT';
   if (alreadyKnown) {
     return `Your earlier ${amount} had already gone through, so nothing more was moved. ${
-      sent ? 'To pay again, send it once more.' : 'To add more, add it once more.'}`;
+      !sent ? 'To add more, add it once more.'
+        : balance < t.amount ? 'To pay again, add money first, then send it once more.'
+          : 'To pay again, send it once more.'}`;
   }
   return sent ? `Sent ${amount} to ${t.counterparty}` : `Added ${amount}`;
 }

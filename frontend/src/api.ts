@@ -86,7 +86,7 @@ export const session = {
   },
 };
 
-/** The server's code for a key that already belongs to a different transfer. */
+/** The server's code for a key that already belongs to a different transfer. Also used for a damaged one. */
 export const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
 const loginChanged = () => new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
@@ -141,11 +141,14 @@ async function storageName(account: string, to: string | null, amount: number): 
   return UNCONFIRMED + Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** The key this payment already has, or a new one. It is always stored before it is used. */
+/** What the server accepts as a key. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The key this payment already has, even a damaged one, or a new one. It is always stored before it is used. */
 function keyFor(name: string, adding: boolean): string {
   try {
     const known = localStorage.getItem(name);
-    if (known) return known;
+    if (known !== null) return known;
     const key = crypto.randomUUID();
     localStorage.setItem(name, key);
     return key;
@@ -185,6 +188,16 @@ export function hasUnconfirmed(): boolean {
 }
 
 /**
+ * The key is damaged or belongs to another transfer, so it can never pay for this one. We don't retry with a new key: if
+ * the stored one was changed, the first try may have gone through, and the person should look first.
+ */
+function cannotRepeat(name: string, key: string): ApiError {
+  forgetKey(name, key);
+  return new ApiError(KEY_REUSED,
+    "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.");
+}
+
+/**
  * Pays with one key per payment (which account, who to, and how much), kept in this browser until the server confirms
  * it. If an answer gets lost, paying again is the same request, even in a new tab or after logging in again, so the
  * money can't move twice.
@@ -196,17 +209,13 @@ async function pay(to: string | null, amount: number, request: (key: string) => 
   // The request below uses the current login, so it must still be the one this key belongs to.
   if (token !== login) throw loginChanged();
   const key = keyFor(name, to === null);
+  if (!UUID.test(key)) throw cannotRepeat(name, key);
   try {
     const transfer = await request(key);
     forgetKey(name, key);
     return transfer;
   } catch (error) {
-    if ((error as ApiError).code !== KEY_REUSED) throw error;
-    // The key belongs to another transfer, so it can never pay for this one. We don't retry with a new key: if the
-    // stored one was changed, the first try may have gone through, and the person should look first.
-    forgetKey(name, key);
-    throw new ApiError(KEY_REUSED,
-      "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.");
+    throw (error as ApiError).code === KEY_REUSED ? cannotRepeat(name, key) : error;
   }
 }
 

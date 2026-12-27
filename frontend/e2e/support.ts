@@ -221,6 +221,9 @@ export const REVERSAL = /\/api\/admin\/transfers\/\d+\/reverse$/;
 export const NO_ANSWER = "We didn't hear back. Try again";
 export const alreadySent = (pounds: number) =>
   `Your earlier ${pounds}.00 EGP had already gone through, so nothing more was moved. To pay again, send it once more.`;
+/** The same, when the balance no longer covers it. */
+export const alreadySentAddFirst = (pounds: number) =>
+  `Your earlier ${pounds}.00 EGP had already gone through, so nothing more was moved. To pay again, add money first, then send it once more.`;
 export const alreadyAdded = (pounds: number) =>
   `Your earlier ${pounds}.00 EGP had already gone through, so nothing more was moved. To add more, add it once more.`;
 export const KEY_REJECTED =
@@ -241,9 +244,22 @@ export async function losing(page: Page, lost: 'the answer' | 'the request', act
   await page.unroute(PAYMENT);
 }
 
+/** Holds back every request like this one. The function it returns lets them all go on, or makes them all fail. */
+export async function holdBack(page: Page, path: RegExp): Promise<(how: 'continue' | 'abort') => void> {
+  let end!: (how: 'continue' | 'abort') => void;
+  const ended = new Promise<'continue' | 'abort'>((resolve) => { end = resolve; });
+  await page.route(path, async (route) => route[await ended]());
+  return end;
+}
+
 /** What the app keeps in this browser about unconfirmed payments: names and keys. */
 export const storedKeys = (page: Page) =>
   page.evaluate(() => Object.entries(localStorage).filter(([name]) => name.startsWith('qirsh.')).sort());
+
+/** Replaces every stored key with text that isn't one. */
+export const damageKeys = (page: Page) => page.evaluate(() => {
+  for (const name of Object.keys(localStorage)) if (name.startsWith('qirsh.unconfirmed.')) localStorage.setItem(name, 'abc');
+});
 
 /** From now on, until the page is loaded again, the browser can't save a payment's key. */
 export const blockSaving = (page: Page) => page.evaluate(() => {

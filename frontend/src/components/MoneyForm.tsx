@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiError, KEY_REUSED, api, isUnconfirmed, type Transfer } from '../api';
-import { amountProblem, formatAmount, parseAmount } from '../money';
+import { amountProblem, formatAmount, parseAmount, refusedForBalance } from '../money';
 import { AlertIcon, Button, Field } from './ui';
 
 interface Errors { to?: string; amount?: string; form?: string }
@@ -23,11 +23,15 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
   const [checked, setChecked] = useState(false);
   /** The payment last found to be unconfirmed. It counts only while it's still the one in the form. */
   const [repeat, setRepeat] = useState<{ person: string; value: number } | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** What the button says while it's busy, or null. */
+  const [busy, setBusy] = useState<string | null>(null);
   const toInput = useRef<HTMLInputElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
   /** Counts changes to the text, so a submit can tell that the form is no longer the one that was submitted. */
   const edits = useRef(0);
+  /** The balance on the page now. A submit still has the one from when it started. */
+  const balanceNow = useRef(balance);
+  const form = useRef<HTMLFormElement>(null);
 
   const person = to.trim().toLowerCase();
   const value = parseAmount(amount);
@@ -37,6 +41,33 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
   useEffect(() => (sending ? toInput : amountInput).current?.focus(), [sending]);
   // Closing the form counts too: the next login's wallet must not pay for this one.
   useEffect(() => () => { edits.current++; }, []);
+
+  useEffect(() => { balanceNow.current = balance; }, [balance]);
+
+  // A key that went down outside the form was pressed for something else, so it does nothing in here until it's let go,
+  // even in a browser that doesn't mark repeats. The window hears it wherever the focus is.
+  useEffect(() => {
+    const held = new Set<string>();
+    const onDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (!form.current?.contains(e.target as Node)) held.add(e.code);
+      else if (held.has(e.code)) e.preventDefault();
+    };
+    // Letting go of Space is what presses a button.
+    const onUp = (e: globalThis.KeyboardEvent) => {
+      if (held.delete(e.code) && form.current?.contains(e.target as Node)) e.preventDefault();
+    };
+    // Another window has the keyboard now, so this one may never hear that the key was let go.
+    const onBlur = () => held.clear();
+    window.addEventListener('keydown', onDown, true);
+    window.addEventListener('keyup', onUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown, true);
+      window.removeEventListener('keyup', onUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   // Looking up a payment takes a moment. An answer for text that has changed since is dropped.
   useEffect(() => {
@@ -68,16 +99,16 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
     if (busy) return;
     setChecked(true);
     setAnswer(null);
-    setBusy(true);
+    setBusy(sending ? 'Sending' : 'Adding');
     const edit = edits.current;
     // Looked up again, because another tab may have confirmed it since.
     const isRepeat = aboveBalance && await isUnconfirmed(person, value);
     // Never pay for text that is no longer in the form.
-    if (edits.current !== edit) return setBusy(false);
+    if (edits.current !== edit) return setBusy(null);
     setRepeat(isRepeat ? { person, value } : null);
     const found = check(isRepeat);
     if (Object.keys(found).length) {
-      setBusy(false);
+      setBusy(null);
       return focusOn(found);
     }
 
@@ -88,13 +119,14 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
       if (code === KEY_REUSED) {
         setRepeat(null);
         // Still busy, so nobody can try again while they look at an old list.
+        setBusy('Checking');
         await onCheckActivity();
       }
-      setBusy(false);
+      setBusy(null);
       if (code === 'OFFLINE') {
         show({ form: `We didn't hear back. Try again: even if it went through, it won't be ${sending ? 'sent' : 'added'} twice.` });
       } else if (ABOUT_THE_RECIPIENT.includes(code)) show({ to: message });
-      else if (code === 'INSUFFICIENT_BALANCE') show({ amount: message });
+      else if (code === 'INSUFFICIENT_BALANCE') show({ amount: refusedForBalance(balanceNow.current) });
       else if (fields?.toEmail || fields?.amount) show({ to: fields.toEmail, amount: fields.amount });
       else show({ form: message });
     }
@@ -114,7 +146,7 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
   const usable = value !== null && amountProblem(amount, sending ? balance : undefined, unconfirmed) === null;
 
   return (
-    <form className="money-form" onSubmit={submit} onKeyDown={ignoreHeldKey} noValidate aria-labelledby="money-form-title">
+    <form className="money-form" ref={form} onSubmit={submit} onKeyDown={ignoreHeldKey} noValidate aria-labelledby="money-form-title">
       <h2 id="money-form-title">{sending ? 'Send money' : 'Add money'}</h2>
       {sending && (
         <Field label="To" name="to" type="email" inputMode="email" autoComplete="off" ref={toInput} value={to}
@@ -127,10 +159,10 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
         onValue={(v) => { setAmount(v); edited(); }} />
       <div role="alert">{errors.form && <p className="banner danger"><AlertIcon /> {errors.form}</p>}</div>
       <div className="row">
-        <Button type="submit" busy={busy} busyLabel={sending ? 'Sending' : 'Adding'}>
+        <Button type="submit" busy={busy !== null} busyLabel={busy ?? undefined}>
           {sending ? 'Send' : 'Add'}{usable ? ` ${formatAmount(value)} EGP` : ' money'}
         </Button>
-        <Button kind="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button kind="secondary" disabled={busy !== null} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );

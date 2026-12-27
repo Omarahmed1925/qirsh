@@ -34,7 +34,11 @@ export function amountProblem(input: string, balance?: number, unconfirmed = fal
   if (amount === 0) return 'The amount must be more than zero.';
   if (amount > MAX_AMOUNT) return 'You can move at most 1,000,000 EGP at a time.';
   if (balance !== undefined && !unconfirmed && amount > balance) {
-    return `You have ${formatAmount(balance)} EGP. ${balance === 0 ? 'Add money first.' : 'Enter that or less.'}`;
+    return `You have ${formatAmount(balance)} EGP. ${balance === 0 ? 'Choose Cancel, then Add money.' : 'Enter that or less.'}`;
   }
   return null;
 }
+
+/** What to say when the server refuses a payment for the balance. `balance` is the one on the page, which may be old. */
+export const refusedForBalance = (balance: number) => `Your balance is too low for this transfer. ${
+  balance === 0 ? 'Choose Cancel, then Add money.' : 'Enter less, or choose Cancel, then Add money.'}`;

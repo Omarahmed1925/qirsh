@@ -1,9 +1,10 @@
 /** Paying, and paying again after an answer got lost. Runs in all three browsers. */
 import type { Page } from '@playwright/test';
 import {
-  KEY_REJECTED, PASSWORD, PAYMENT, TRANSFER_LIST, activity, addMoney, alreadyAdded, alreadySent, amountNote, balanceOf,
-  blockSaving, button, expect, field, fillIn, form, heading, inWallet, linkTo, logIn, logOutAndIn, losing, newAddress,
-  openWallet, pay, quiet, reload, says, showsBalance, storedKeys, submitButton, test, toast, type Person,
+  KEY_REJECTED, PASSWORD, PAYMENT, TRANSFER_LIST, activity, addMoney, alreadyAdded, alreadySent, alreadySentAddFirst,
+  amountNote, balanceOf, blockSaving, button, damageKeys, expect, field, fillIn, form, heading, holdBack, inWallet, linkTo,
+  logIn, logOutAndIn, losing, newAddress, openWallet, pay, quiet, reload, says, sendMoney, showsBalance, storedKeys,
+  submitButton, test, toast, type Person,
 } from './support';
 
 declare global {
@@ -172,21 +173,21 @@ test.describe('a repeat above the balance', () => {
 
     await page.evaluate(() => { window.regions = [...document.querySelectorAll('[role=status]')]; });
     await submitButton(page).click();
-    await says(page, alreadySent(700));
+    await says(page, alreadySentAddFirst(700));
     expect(await balanceOf(bob)).toBe(700_00);
     expect(keys).toHaveLength(2);
     expect(keys[1], 'the same key').toBe(keys[0]);
     await expect(button(page, 'Send money')).toBeFocused();
-    expect(await page.evaluate((text) => window.regions.some((r) => r.isConnected && r.textContent.includes(text)), alreadySent(700)),
+    expect(await page.evaluate((text) => window.regions.some((r) => r.isConnected && r.textContent.includes(text)), alreadySentAddFirst(700)),
       'the message is in a status region that was there before it').toBe(true);
     await page.waitForTimeout(7000); // Other messages go after 6 seconds.
-    await says(page, alreadySent(700));
+    await says(page, alreadySentAddFirst(700));
 
     await pay(page, 700, bob);
     await says(page, 'You have 200.00 EGP. Enter that or less.');
     await quiet(page);
     expect(keys, 'nothing more was sent').toHaveLength(2);
-    await says(page, alreadySent(700)); // Nothing replaced it.
+    await says(page, alreadySentAddFirst(700)); // Nothing replaced it.
     await button(page, 'Dismiss').focus();
     await page.keyboard.press('Enter');
     await expect(toast(page)).toHaveCount(0);
@@ -201,12 +202,12 @@ test.describe('a repeat above the balance', () => {
     await showsBalance(page, '0.00');
     await expect(button(page, 'Send money')).toBeEnabled();
     await pay(page, 60, bob);
-    await says(page, 'You have 0.00 EGP. Add money first.');
+    await says(page, 'You have 0.00 EGP. Choose Cancel, then Add money.');
     await quiet(page);
     expect(keys, 'the new payment was not sent').toHaveLength(1);
 
     await pay(page, 50, bob);
-    await says(page, alreadySent(50));
+    await says(page, alreadySentAddFirst(50));
     expect(await balanceOf(bob)).toBe(50_00);
     await expect(button(page, 'Send money')).toBeDisabled();
     await expect(button(page, 'Add money')).toBeFocused();
@@ -214,6 +215,76 @@ test.describe('a repeat above the balance', () => {
     await page.keyboard.press('Enter');
     await expect(toast(page)).toHaveCount(0);
     await expect(button(page, 'Add money'), 'closed with the keyboard, with "Send money" disabled').toBeFocused();
+  });
+});
+
+test('a repeat says to send it once more as long as the balance covers it', async ({ page, alice, bob }) => {
+  await addMoney(alice, 140);
+  await openWallet(page, alice);
+  await losing(page, 'the answer', () => pay(page, 70, bob));
+  await reload(page);
+  await showsBalance(page, '70.00');
+  await pay(page, 70, bob);
+  await says(page, alreadySent(70));
+  expect(await balanceOf(bob)).toBe(70_00);
+});
+
+test.describe('a balance that is too low says how to add money, and both steps work', () => {
+  const REFUSED = 'Your balance is too low for this transfer.';
+
+  async function addMoneyInstead(page: Page) {
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Add money')).toBeVisible();
+    await pay(page, 5);
+    await says(page, 'Added 5.00 EGP');
+  }
+
+  test('at zero, before anything is sent', async ({ page, keys, alice, bob }) => {
+    await addMoney(alice, 50);
+    await openWallet(page, alice);
+    await losing(page, 'the answer', () => pay(page, 50, bob)); // Only a repeat makes "Send money" work at zero.
+    await reload(page);
+    await pay(page, 60, bob);
+    await expect(amountNote(page)).toHaveText('You have 0.00 EGP. Choose Cancel, then Add money.');
+    expect(keys).toHaveLength(1);
+    await addMoneyInstead(page);
+  });
+
+  test('at zero, when the server refuses', async ({ page, keys, alice, bob }) => {
+    await addMoney(alice, 50);
+    await openWallet(page, alice);
+    await losing(page, 'the request', () => pay(page, 50, bob));
+    await sendMoney(alice, bob, 50);
+    await reload(page);
+    await showsBalance(page, '0.00');
+    await pay(page, 50, bob);
+    await expect(amountNote(page)).toHaveText(`${REFUSED} Choose Cancel, then Add money.`);
+    expect(keys).toHaveLength(2);
+    expect(await balanceOf(bob)).toBe(50_00);
+    await addMoneyInstead(page);
+  });
+
+  test('above zero, when the server refuses', async ({ page, alice, bob }) => {
+    await addMoney(alice, 200);
+    await openWallet(page, alice);
+    await sendMoney(alice, bob, 100); // The page still shows 200.00.
+    await pay(page, 150, bob);
+    await expect(amountNote(page)).toHaveText(`${REFUSED} Enter less, or choose Cancel, then Add money.`);
+    expect(await balanceOf(bob)).toBe(100_00);
+    await addMoneyInstead(page);
+  });
+
+  test('that became zero on the page while the payment was on its way', async ({ page, alice, bob }) => {
+    await addMoney(alice, 200);
+    await openWallet(page, alice);
+    const end = await holdBack(page, PAYMENT);
+    await pay(page, 150, bob);
+    await expect(submitButton(page)).toHaveText('Sending');
+    await sendMoney(alice, bob, 200);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // Back from another tab: the wallet loads again.
+    await showsBalance(page, '0.00');
+    end('continue');
+    await expect(amountNote(page)).toHaveText(`${REFUSED} Choose Cancel, then Add money.`);
   });
 });
 
@@ -303,7 +374,7 @@ test.describe('the form checks the payment that is in it now', () => {
     const other = await context.newPage();
     await openWallet(other, alice);
     await pay(other, 150, bob);
-    await says(other, alreadySent(150));
+    await says(other, alreadySentAddFirst(150));
     await submitButton(page).click();
     await expect(amountNote(page)).toHaveText(TOO_MUCH);
     await expect(submitButton(page)).toHaveText('Send money');
@@ -346,7 +417,7 @@ test.describe('a key that belongs to another transfer', () => {
     await submitButton(page).click();
     await loading;
     await quiet(page);
-    await expect(submitButton(page), 'busy while the activity loads').toHaveText('Sending');
+    await expect(submitButton(page), 'busy while the activity loads').toHaveText('Checking');
     await expect(page.getByText(KEY_REJECTED)).toHaveCount(0);
     load();
     await says(page, KEY_REJECTED);
@@ -374,6 +445,63 @@ test.describe('a key that belongs to another transfer', () => {
     expect(await balanceOf(bob)).toBe(50_00);
   });
 });
+
+for (const kind of ['sending', 'adding'] as const) {
+  test.describe(`a damaged key, ${kind}`, () => {
+    const NAMED = `${kind === 'sending' ? 'Send' : 'Add'} 20.00 EGP`;
+    /** The form holds a payment of 20.00 that never reached the server, and its key was changed since. */
+    async function damagedInForm(page: Page, alice: Person, to?: Person) {
+      await addMoney(alice, 100);
+      await openWallet(page, alice);
+      await losing(page, 'the request', () => pay(page, 20, to));
+      await damageKeys(page);
+    }
+    async function triesAgain(page: Page, keys: string[], alice: Person, bob: Person) {
+      await submitButton(page).click();
+      await says(page, kind === 'sending' ? `Sent 20.00 EGP to ${bob.email}` : 'Added 20.00 EGP');
+      expect(keys, 'one new payment').toHaveLength(2);
+      expect(keys[1], 'with a new key').not.toBe(keys[0]);
+      expect(await balanceOf(bob), 'it moved once').toBe(kind === 'sending' ? 20_00 : 0);
+      expect(await balanceOf(alice), 'it moved once').toBe(kind === 'sending' ? 80_00 : 121_00);
+    }
+
+    test('sends nothing, and says so once the activity has loaded again', async ({ page, keys, alice, bob }) => {
+      await damagedInForm(page, alice, kind === 'sending' ? bob : undefined);
+      if (kind === 'adding') await addMoney(alice, 1); // The page doesn't know about it yet.
+      const end = await holdBack(page, TRANSFER_LIST);
+      await submitButton(page).click();
+      await expect(submitButton(page)).toHaveText('Checking');
+      await submitButton(page).click({ force: true });
+      await submitButton(page).press('Enter');
+      await field(page, 'Amount').press('Enter');
+      await quiet(page);
+      await expect(submitButton(page)).toHaveText('Checking');
+      await expect(page.getByText(KEY_REJECTED)).toHaveCount(0);
+      end('continue');
+      await says(page, KEY_REJECTED);
+      if (kind === 'adding') expect(await activity(page).innerText(), 'up to date when the message shows').toContain('+1.00');
+      await expect(submitButton(page)).toHaveText(NAMED);
+      expect(keys, 'only the first try has left').toHaveLength(1);
+      expect(await storedKeys(page)).toEqual([]);
+      await triesAgain(page, keys, alice, bob);
+    });
+
+    test('sends nothing, and says so although the activity does not load', async ({ page, keys, alice, bob }) => {
+      await damagedInForm(page, alice, kind === 'sending' ? bob : undefined);
+      if (kind === 'adding') await addMoney(alice, 1);
+      const end = await holdBack(page, TRANSFER_LIST);
+      await submitButton(page).click();
+      await expect(submitButton(page)).toHaveText('Checking');
+      end('abort');
+      await says(page, KEY_REJECTED);
+      await says(page, 'This may be out of date.');
+      await expect(submitButton(page)).toHaveText(NAMED);
+      expect(keys, 'only the first try has left').toHaveLength(1);
+      await page.unroute(TRANSFER_LIST);
+      await triesAgain(page, keys, alice, bob);
+    });
+  });
+}
 
 test.describe('when the browser fails to store data', () => {
   for (const kind of ['sending', 'adding'] as const) {
