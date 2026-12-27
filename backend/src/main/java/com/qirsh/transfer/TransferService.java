@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.qirsh.common.ApiException;
+import com.qirsh.event.Outbox;
 import com.qirsh.wallet.Wallet;
 import com.qirsh.wallet.WalletRepository;
 
@@ -19,11 +20,14 @@ public class TransferService {
     private final WalletRepository wallets;
     private final TransferRepository transfers;
     private final LedgerEntryRepository ledger;
+    private final Outbox outbox;
 
-    TransferService(WalletRepository wallets, TransferRepository transfers, LedgerEntryRepository ledger) {
+    TransferService(WalletRepository wallets, TransferRepository transfers, LedgerEntryRepository ledger,
+            Outbox outbox) {
         this.wallets = wallets;
         this.transfers = transfers;
         this.ledger = ledger;
+        this.outbox = outbox;
     }
 
     /**
@@ -76,6 +80,7 @@ public class TransferService {
         Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey));
         ledger.save(LedgerEntry.debit(transfer));
         ledger.save(LedgerEntry.credit(transfer));
+        outbox.transferCompleted(transfer);
 
         // 5. Update the balances. Hibernate writes them at commit, and only then are the locks released.
         from.debit(amount);

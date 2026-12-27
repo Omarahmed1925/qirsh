@@ -30,6 +30,23 @@ spring:
         connectiontimeout: 5000
         timeout: 5000
         writetimeout: 5000
+  kafka:
+    # Where transfer events are sent, such as localhost:9092. Left empty, nothing connects to Kafka and the events
+    # wait in the database.
+    bootstrap-servers: ${KAFKA_SERVERS:}
+    producer:
+      properties:
+        # An attempt first looks for the topic, then sends. Together they give up within 10 seconds; Kafka's own
+        # defaults wait 1 to 2 minutes.
+        max.block.ms: 4000
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 4000
+        linger.ms: 0   # events are sent one at a time, so there is nothing to wait for
+
+logging:
+  level:
+    # While Kafka is down, its client warns on every attempt to connect. The publisher logs the problem once instead.
+    org.apache.kafka: error
 
 server:
   port: ${PORT:8085}

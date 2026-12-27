@@ -22,5 +22,14 @@ services:
       - "127.0.0.1:1026:1025"
       - "127.0.0.1:8026:8025"
 
+  # Receives transfer events. Only started by `docker compose --profile kafka up -d`; the API sends to it when
+  # KAFKA_SERVERS is localhost:9092.
+  kafka:
+    image: apache/kafka-native:4.4.0
+    profiles: [kafka]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:9092:9092"
+
 volumes:
   qirsh-db:
