@@ -55,7 +55,7 @@ function Studio() {
   const { gl, scene, invalidate } = useThree();
   useLayoutEffect(() => {
     const room = new THREE.Scene();
-    room.background = new THREE.Color('#4a5550');
+    room.background = new THREE.Color('#50565c');
     const panel = (x: number, y: number, z: number, w: number, h: number, power: number) => {
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
       material.color.setScalar(power);
@@ -150,7 +150,7 @@ function Pound({ halfTurns, nods, still }: Props) {
   return (
     <group ref={coin}>
       <mesh geometry={parts.edge} castShadow>
-        <meshStandardMaterial color="#b65a30" metalness={0.5} roughness={0.5} flatShading />
+        <meshStandardMaterial color="#b4bbc1" metalness={0.5} roughness={0.5} flatShading />
       </mesh>
       <mesh position-z={DEPTH / 2} castShadow>
         <circleGeometry args={[0.992, 160]} />
@@ -184,7 +184,7 @@ export default function Scene(props: Props) {
         {/* The wall the coin floats in front of. It shows nothing but the shadow. */}
         <mesh position-z={-WALL} receiveShadow>
           <planeGeometry args={[8, 8]} />
-          <shadowMaterial opacity={0.34} color="#0f2a23" />
+          <shadowMaterial opacity={0.34} color="#0b1a2b" />
         </mesh>
       </Canvas>
     </span>

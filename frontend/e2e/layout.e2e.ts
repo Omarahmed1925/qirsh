@@ -271,3 +271,19 @@ test("a wallet on the admin page, and its owner's page while it's frozen", async
   await says(page, 'Your wallet is frozen.');
   await fitsEverywhere(page, page.locator('main .banner'));
 });
+
+test('the whole coin is on the screen, whatever its shape', async ({ page }) => {
+  await page.goto('/');
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1280, 600], [1536, 730], [1920, 945], [2560, 1300]] as const) {
+    await page.setViewportSize({ width, height });
+    const shape = await page.evaluate(() => {
+      const [coin, tray] = ['.coin', '.stage'].map((s) => document.querySelector(s)!.getBoundingClientRect()) as [DOMRect, DOMRect];
+      return {
+        inside: coin.left >= tray.left && coin.right <= tray.right && coin.top >= tray.top && coin.bottom <= tray.bottom && tray.bottom <= innerHeight,
+        large: coin.width >= 140,
+        sideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    expect(shape, `${width} x ${height}`).toEqual({ inside: true, large: true, sideways: false });
+  }
+});

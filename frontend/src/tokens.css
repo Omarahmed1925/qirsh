@@ -32,22 +32,24 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --page: #9ccdbb;
-  --raised: #b4dbcd;
-  --ink: #0f2a23;
-  --ink-2: #244a3f;
-  --line: #6fae99;
-  --control: #2f5f52;
+  --tray: #a9c9e4;
+  --page: #f4f7fa;
+  --raised: #ffffff;
+  --ink: #14263a;
+  --ink-2: #44586d;
+  --line: #ccd7e1;
+  --control: #6a7f94;
   --primary: #8a3212;
   --primary-hover: #6f260c;
   --on-primary: #fff6f0;
   --money-in: #0b5a41;
   --danger: #8c0f35;
-  --focus: #0f2a23;
+  --focus: #14263a;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --tray: #0a221c;
   --page: #0e2b24;
   --raised: #173a31;
   --ink: #dcf1e8;

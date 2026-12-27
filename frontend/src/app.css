@@ -29,15 +29,15 @@ h2 { font-size: var(--text-l); }
 
 /* ---------- layout ---------- */
 
-.app { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(27rem, 1fr); min-height: 100dvh; }
+.app { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(27rem, 1fr); min-height: 100dvh; }
 
-/* The coin is larger than its half of the page. Only the edges of the window cut it: its shadow falls under the other half. */
-.stage { position: sticky; top: 0; height: 100dvh; overflow: visible clip; container-type: size; }
+/* The tray the coin lies in. The whole coin fits in it, whatever the shape of the window. */
+.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; container-type: size; background: var(--tray); transition: background-color var(--medium); }
 .coin {
-  --size: min(106cqw, 122cqh);
+  --size: min(80cqw, 80cqh);
   position: absolute;
   top: 50%;
-  left: 46%;
+  left: 50%;
   width: var(--size);
   height: var(--size);
   margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
@@ -52,7 +52,7 @@ h2 { font-size: var(--text-l); }
 .coin > * { position: absolute; pointer-events: none; }
 /* Room for the shadow around it: the same number as ROOM in Scene.tsx. */
 .coin-scene { inset: -12%; animation: roll-in var(--roll) var(--ease-roll); }
-@keyframes roll-in { from { translate: -110%; } }
+@keyframes roll-in { from { translate: -125%; } }
 .flying { position: fixed; top: -2.5rem; left: -2.5rem; width: 5rem; height: 5rem; pointer-events: none; z-index: 2; }
 
 .side { position: relative; z-index: 1; display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
@@ -285,20 +285,20 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 
 /* ---------- without WebGL ---------- */
 
-/* It rolls like a wheel: 110% of its width is 2.2 times its radius. */
-.flat-coin { inset: 0; perspective: 250cqw; filter: drop-shadow(0.75rem 1.25rem 0 color-mix(in srgb, var(--ink) 38%, var(--page))); animation: roll-in var(--roll) var(--ease-roll); }
+/* It rolls like a wheel: 125% of its width is 2.5 times its radius. */
+.flat-coin { inset: 0; perspective: 250cqw; filter: drop-shadow(0.75rem 1.25rem 0 color-mix(in srgb, #0b1a2b 34%, var(--tray))); animation: roll-in var(--roll) var(--ease-roll); }
 .flat-coin > span { position: absolute; inset: 0; transform-style: preserve-3d; transition: rotate 1.1s cubic-bezier(0.3, 0.1, 0.2, 1); }
 .flat-coin img { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; animation: roll var(--roll) var(--ease-roll); }
 .flat-coin img:last-child { transform: rotateY(180deg); }
-@keyframes roll { from { rotate: -2.2rad; } }
+@keyframes roll { from { rotate: -2.5rad; } }
 @media (prefers-reduced-motion: reduce) { .flat-coin > span { transition: none; } }
 
 /* ---------- narrow ---------- */
 
 @media (max-width: 56rem) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .stage { position: relative; height: min(92vw, 44dvh); overflow: clip visible; }
-  .coin { --size: min(96cqw, 104cqh); top: auto; bottom: 2cqh; left: 50%; margin-block: 0; }
+  .stage { position: relative; height: clamp(11rem, 34dvh, 22rem); }
+  .coin { --size: min(84cqw, 84cqh); }
   .side { padding-top: var(--s2); }
   /* So an admin's three buttons fit beside the name. */
   .side > header { column-gap: 0; width: calc(min(100%, 34rem) + var(--s2)); margin-inline: max(0px, (100% - 34rem) / 2) 0; }
@@ -307,4 +307,10 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
   h1 { font-stretch: 95%; } /* A long word fits at 200% text, and a short title on one line. */
   .below-header > main { padding-top: var(--s6); margin-inline: auto; }
   .toast-region { width: 100%; max-width: 34rem; margin-inline: auto; }
+}
+
+/* A phone on its side: too low for the coin above the page, so it goes beside it. */
+@media (min-width: 40rem) and (max-width: 56rem) and (max-height: 500px) {
+  .app { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: none; }
+  .stage { position: sticky; height: 100dvh; }
 }
