@@ -61,6 +61,10 @@ app:
     # Where links in emails point, without a slash at the end. Never taken from the request: a forged
     # Host header would send the link's token to someone else's site.
     app-url: ${APP_URL:http://localhost:5173}
+  books-check:
+    # Who gets an email when the nightly check finds that the books don't match, or can't run. Left empty, it is
+    # only in the log.
+    alert-email: ${ALERT_EMAIL:}
 
 management:
   endpoints:
