@@ -37,7 +37,7 @@ it('says what to do when the server refuses a payment for the balance', () => {
   }
 });
 
-it('lets an unconfirmed payment through above the balance, and nothing else (003: 4)', () => {
+it('lets an unconfirmed payment through above the balance, and nothing else', () => {
   expect(amountProblem('700', 20_000)).toBe('You have 200.00 EGP. Enter that or less.');
   expect(amountProblem('700', 20_000, true)).toBeNull();
   expect(amountProblem('700', 0, true)).toBeNull();

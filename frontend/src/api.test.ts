@@ -133,7 +133,7 @@ describe.each(payments)('%s', (_, pay, notSaved) => {
     expect(keys).toEqual([]);
   });
 
-  it('forgets a key the server says belongs to another transfer, so trying again is a new payment (003: 5)', async () => {
+  it('forgets a key the server says belongs to another transfer, so trying again is a new payment', async () => {
     const { api, session } = await openTab();
     session.start(newToken('2', ALICE));
     answer = json(409, { code: 'IDEMPOTENCY_KEY_REUSED', detail: 'This Idempotency-Key was already used for a different request.' });
@@ -198,7 +198,7 @@ describe.each(payments)('%s', (_, pay, notSaved) => {
     });
 
   it.each(['getItem', 'removeItem'] as const)(
-    'returns the transfer although storage fails in %s after the server confirmed (003: 7)', async (method) => {
+    'returns the transfer although storage fails in %s after the server confirmed', async (method) => {
       const { api, session } = await openTab();
       session.start(newToken('2', ALICE));
       answer = () => {
@@ -237,7 +237,7 @@ it('keeps different payments apart', async () => {
   expect(unconfirmed()).toHaveLength(4);
 });
 
-it('a rejected key that another tab has replaced leaves the newer one alone (003: 5)', async () => {
+it('a rejected key that another tab has replaced leaves the newer one alone', async () => {
   const { api, session } = await openTab();
   session.start(newToken('2', ALICE));
   answer = () => {
@@ -248,7 +248,7 @@ it('a rejected key that another tab has replaced leaves the newer one alone (003
   expect(unconfirmed().map(([, key]) => key)).toEqual(['the newer key']);
 });
 
-describe('knows whether a payment is unconfirmed (003: 3)', () => {
+describe('knows whether a payment is unconfirmed', () => {
   async function loseBobs() {
     const tab = await openTab();
     tab.session.start(newToken('2', ALICE));
@@ -423,7 +423,7 @@ it.each([
   expect(alreadyWentThrough({ ...TRANSFER, id }, loaded.map((other) => ({ ...TRANSFER, id: other })))).toBe(expected);
 });
 
-describe('says what happened, and how to pay again when an earlier try had already gone through (003: 1)', () => {
+describe('says what happened, and how to pay again when an earlier try had already gone through', () => {
   const added: Transfer = { ...TRANSFER, kind: 'TOP_UP', counterparty: null };
   const EARLIER = 'Your earlier 150.00 EGP had already gone through, so nothing more was moved.';
 
