@@ -44,3 +44,32 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Playwright's version is in package-lock.json, and each version has its own browsers.
+      - run: npx playwright install --with-deps --only-shell
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: failed-browser-tests
+          path: frontend/test-results/
+          retention-days: 7
