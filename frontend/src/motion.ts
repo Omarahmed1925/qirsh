@@ -75,3 +75,20 @@ export function fadeAway(element: HTMLElement) {
   copy.animate({ opacity: [1, 0], translate: ['0 0', '0 0.75rem'] }, { duration: 200, easing: 'ease-in', fill: 'forwards' })
     .finished.finally(() => copy.remove());
 }
+
+/** Changes the whole page at once, and shows the new one in a circle that opens out from the button that was pressed. */
+export function openOut(from: Element | null, change: () => void) {
+  if (reducedQuery.matches || !document.startViewTransition) return change();
+  const box = (from && from !== document.body ? from : document.querySelector('header')!).getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const farthest = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  // The old and the new colors would fade as well, under the circle.
+  document.documentElement.classList.add('opening');
+  const opening = document.startViewTransition(change);
+  opening.ready.then(() => document.documentElement.animate(
+    { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${farthest}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' },
+  )).catch(() => {}); // It was skipped. The page has changed all the same.
+  void opening.finished.finally(() => document.documentElement.classList.remove('opening'));
+}

@@ -24,9 +24,18 @@ function contrast(a: string, b: string) {
 const TEXT = [
   ['ink', 'page'], ['ink-2', 'page'], ['ink', 'raised'], ['ink-2', 'raised'],
   ['on-primary', 'primary'], ['on-primary', 'primary-hover'], ['money-in', 'page'], ['danger', 'page'],
-  ['danger', 'raised'], ['page', 'ink'],
+  ['danger', 'raised'], ['page', 'ink'], ['money-in', 'raised'], ['primary', 'raised'],
 ] as const;
 const SHAPES = [['control', 'page'], ['control', 'raised'], ['focus', 'page'], ['focus', 'raised'], ['primary', 'page']] as const;
+
+it.each(['light', 'dark'])('white is readable on all of the tray (%s)', (name) => {
+  for (const tray of ['tray', 'tray-2']) expect(contrast('#ffffff', theme(name)[tray]!)).toBeGreaterThanOrEqual(4.5);
+});
+it('a letter is readable on the color of each person', () => {
+  const gems = [...css.matchAll(/--gem-\d: (#[0-9a-f]{6})/g)].map((m) => m[1]!);
+  expect(gems).toHaveLength(6);
+  for (const gem of gems) expect(contrast('#ffffff', gem), gem).toBeGreaterThanOrEqual(4.5);
+});
 
 describe.each(['light', 'dark'])('%s theme', (name) => {
   const colors = theme(name);

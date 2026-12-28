@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
-import { fadeAway } from '../motion';
+import { flushSync } from 'react-dom';
+import { fadeAway, openOut } from '../motion';
 import { changeLanguage, isArabic, t } from '../i18n';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
@@ -198,9 +199,11 @@ export function ThemeButton() {
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <Button kind="quiet" onClick={() => {
-      document.documentElement.dataset.theme = next;
       localStorage.setItem('theme', next);
-      setTheme(next);
+      openOut(document.activeElement, () => {
+        document.documentElement.dataset.theme = next;
+        flushSync(() => setTheme(next));
+      });
     }}>
       {next === 'dark' ? t('Dark theme') : t('Light theme')}
     </Button>

@@ -4,6 +4,7 @@ import { ignoreHeldKey } from '../keys';
 import { formatAmount } from '../money';
 import type { Outcome, WalletState } from '../useWallet';
 import { shownTime } from './AdminTransfers';
+import { Face } from './Face';
 import { QuickForm } from './QuickForm';
 import { SplitForm } from './SplitForm';
 import { AlertIcon, Button, Heading, breakable } from './ui';
@@ -148,6 +149,7 @@ function Row({ request: r, toPay, frozen, state, say, onOutcome }: {
   const open = r.status === 'PENDING';
   return (
     <li ref={row} tabIndex={-1}>
+      <Face email={r.counterparty} />
       <span className="who">{breakable(r.counterparty)}</span>
       <span className="amount">{formatAmount(r.amount)}</span>
       {r.note && <span className="message"><bdi>{r.note}</bdi></span>}

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ApiError, api, type HeldPayment, type HeldPaymentList } from '../api';
 import { formatAmount } from '../money';
+import { Face } from './Face';
 import { shownTime } from './AdminTransfers';
 import { AlertIcon, Button, breakable } from './ui';
 import { t } from '../i18n';
@@ -62,6 +63,7 @@ export function HeldPayments({ list, onCancelled, onTooLate }: {
       <ul>
         {list.items.map((p) => (
           <li key={p.id}>
+            <Face email={p.counterparty} />
             <span className="who">{breakable(t('To {counterparty}', { counterparty: p.counterparty }))}</span>
             <span className="amount">{formatAmount(p.amount)}</span>
             {p.note && <span className="message"><bdi>{p.note}</bdi></span>}

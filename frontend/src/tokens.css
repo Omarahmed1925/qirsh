@@ -18,7 +18,8 @@
   --s12: 3rem;
   --s16: 4rem;
 
-  --radius-control: 0.5rem;
+  --radius-control: 0.875rem;
+  --radius-panel: 1.5rem;
   --target: 3rem;
   --form-width: 28rem;
 
@@ -26,9 +27,23 @@
   --medium: 320ms;
   --slow: 700ms;
   --roll: 1500ms;
+  --engrave: 2600ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-drop: cubic-bezier(0.3, 1.35, 0.5, 1);
   --ease-roll: cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* What lies on the tray, and the color of each person: the stones of the mask on the coin. The same in both themes. */
+:root {
+  --on-tray: #ffffff;
+  --gold: #ffc42e;
+  --gem-ink: #ffffff;
+  --gem-1: #2450d8;
+  --gem-2: #00766a;
+  --gem-3: #b23a1e;
+  --gem-4: #8a5a00;
+  --gem-5: #a02a63;
+  --gem-6: #5b43c4;
 }
 
 /* Real money looks the same in the light and in the dark: the paper and the print of each note, and the metals. */
@@ -55,36 +70,38 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --tray: #a9c9e4;
-  --page: #f4f7fa;
+  --tray: #1236b0;
+  --tray-2: #2b5ff0;
+  --page: #eef2fc;
   --raised: #ffffff;
-  --ink: #14263a;
-  --ink-2: #44586d;
-  --line: #ccd7e1;
-  --control: #6a7f94;
-  --primary: #8a3212;
-  --primary-hover: #6f260c;
-  --on-primary: #fff6f0;
-  --money-in: #0b5a41;
-  --danger: #8c0f35;
-  --focus: #14263a;
+  --ink: #0b1638;
+  --ink-2: #46527a;
+  --line: #d6def3;
+  --control: #6b78a6;
+  --primary: #1a3fc4;
+  --primary-hover: #12309c;
+  --on-primary: #ffffff;
+  --money-in: #00665a;
+  --danger: #ad2a14;
+  --focus: #0b1638;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --tray: #0a221c;
-  --page: #0e2b24;
-  --raised: #173a31;
-  --ink: #dcf1e8;
-  --ink-2: #a3c9bb;
-  --line: #2a5447;
-  --control: #6f9f8f;
-  --primary: #eba57c;
-  --primary-hover: #f7bd9a;
-  --on-primary: #331306;
-  --money-in: #8fe3ba;
-  --danger: #ffa3ae;
-  --focus: #dcf1e8;
+  --tray: #0f2f9e;
+  --tray-2: #2a5cee;
+  --page: #060c1f;
+  --raised: #101b3d;
+  --ink: #eef3ff;
+  --ink-2: #a8b5dd;
+  --line: #22305f;
+  --control: #6f80bd;
+  --primary: #ffc42e;
+  --primary-hover: #ffd76b;
+  --on-primary: #2a1b00;
+  --money-in: #3fe3c5;
+  --danger: #ff9c86;
+  --focus: #ffc42e;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -93,5 +110,6 @@
     --medium: 0ms;
     --slow: 0ms;
     --roll: 0ms;
+    --engrave: 0ms;
   }
 }

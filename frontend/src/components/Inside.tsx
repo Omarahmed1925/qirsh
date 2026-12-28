@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { HeldPayment } from '../api';
 import { useGlide } from '../motion';
 import type { PayLink } from '../payLink';
@@ -72,13 +72,16 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
     last.current = page;
   }, [page]);
 
+  const pages = (Object.keys(PAGES) as PageName[]).filter((name) => name !== 'admin' || person.isAdmin);
   return (
     <div className="app inside">
       <div className="side">
         <header>
           <span className="wordmark">{t('Qirsh')}</span>
           <nav aria-label={t('Pages')}>
-            {(Object.keys(PAGES) as PageName[]).filter((name) => name !== 'admin' || person.isAdmin).map((name) => (
+            {/* Glides to the page that is open. */}
+            <i className="here" style={{ '--at': pages.indexOf(page) } as CSSProperties} />
+            {pages.map((name) => (
               <a key={name} href={name === 'wallet' ? '#' : `#${name}`} aria-current={name === page ? 'page' : undefined}>
                 {PAGES[name].icon}<span>{PAGES[name].name}</span>
                 {name === 'requests' && toPay > 0 && <span className="count">{toPay}<span className="sr-only"> {t('to pay')}</span></span>}

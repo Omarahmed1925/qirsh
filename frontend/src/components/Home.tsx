@@ -10,7 +10,18 @@ import { MoneyForm } from './MoneyForm';
 import { MyCode } from './MyCode';
 import { PlanForm, PlannedPayments } from './Planned';
 import { AlertIcon, Button } from './ui';
+import { Rosette } from '../stage/Rosette';
 import { t } from '../i18n';
+
+const icon = (path: string) => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+const SEND = icon('M5 15 15 5M7 5h8v8');
+const ADD = icon('M10 4v12M4 10h12');
+const CODE = icon('M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM12 12h.01M16 12h.01M14 14h.01M12 16h.01M16 16h.01');
+const PLAN = icon('M3.5 5h13v11.5h-13zM3.5 8.5h13M7 3v3.5M13 3v3.5');
 
 /** How many of the newest transfers the wallet page shows. The activity page has them all. */
 const NEWEST = 6;
@@ -62,6 +73,7 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
   onCancelled: (message: string) => void;
   onTooLate: (message: string) => void;
 }) {
+  const still = useReducedMotion();
   const { wallet, transfers, held, people, jars, failure, load } = state;
   const aside = jars.reduce((sum, jar) => sum + jar.balance, 0);
   const frozen = wallet?.status === 'FROZEN';
@@ -112,6 +124,7 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
   return (
     <>
       <div className="band" hidden={!shown || failed}>
+        {shown && !failed && <Rosette still={still} />}
         {wallet && shown && (
           <div className="money">
             <h1 className="balance-label" ref={title} tabIndex={-1}>{t('Your balance')}</h1>
@@ -151,11 +164,11 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
                 onOutcome(state.settle(answer));
               }} />
             ) : (
-              <div className="row">
-                <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>{t('Send money')}</Button>
-                <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>{t('Add money')}</Button>
-                <Button ref={codeButton} kind="quiet" disabled={frozen} onClick={() => setForm('code')}>{t('Show my code')}</Button>
-                <Button ref={planButton} kind="quiet" disabled={frozen} onClick={() => setForm('plan')}>{t('Plan a payment')}</Button>
+              <div className="row tiles">
+                <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>{SEND}{t('Send money')}</Button>
+                <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>{ADD}{t('Add money')}</Button>
+                <Button ref={codeButton} kind="secondary" disabled={frozen} onClick={() => setForm('code')}>{CODE}{t('Show my code')}</Button>
+                <Button ref={planButton} kind="secondary" disabled={frozen} onClick={() => setForm('plan')}>{PLAN}{t('Plan a payment')}</Button>
               </div>
             )}
             <HeldPayments list={held}

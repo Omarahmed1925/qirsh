@@ -9,6 +9,7 @@ import { useGlide, useReducedMotion } from './motion';
 import { formatAmount } from './money';
 import { readPayLink } from './payLink';
 import { Coin, type CoinEvent } from './stage/Coin';
+import { Rosette } from './stage/Rosette';
 import { t } from './i18n';
 
 let eventId = 0;
@@ -98,6 +99,7 @@ export function App() {
   return (
     <div className="app">
       <div className="stage">
+        <Rosette still={still} />
         {coin}
       </div>
       <div className="side">

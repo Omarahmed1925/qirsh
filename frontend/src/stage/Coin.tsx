@@ -46,7 +46,7 @@ function fly(type: 'top-up' | 'send', big: HTMLElement, onLanded: () => void) {
     const to = line ? middle(line.getBoundingClientRect()) : { x: innerWidth, y: from.y };
     await small.animate({ opacity: [1, 1, 0], transform: [up, at(to.x, Math.min(to.y, innerHeight + 80), 0.35, 720)], offset: [0, 0.9, 1] },
       { duration: 850, easing: 'cubic-bezier(0.5, 0.05, 0.2, 1)', fill: 'forwards' }).finished;
-    line?.animate({ scale: [1, 1.12, 1] }, { duration: 300, easing: 'ease-out' });
+    line?.animate({ scale: [1, 1.18, 1] }, { duration: 420, easing: 'ease-out' });
   }
 
   document.body.append(small);

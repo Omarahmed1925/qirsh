@@ -3,6 +3,7 @@ import { ApiError, api, type PlannedPayment, type Repeats } from '../api';
 import { dayName, plusDays, plusYear, todayInCairo, weekday } from '../days';
 import { formatAmount } from '../money';
 import type { WalletState } from '../useWallet';
+import { Face } from './Face';
 import { QuickForm } from './QuickForm';
 import { AlertIcon, Button, Field, breakable } from './ui';
 import { isArabic, t } from '../i18n';
@@ -90,6 +91,7 @@ export function PlannedPayments({ state, onStopped }: { state: WalletState; onSt
       <ul>
         {planned.map((p) => (
           <li key={p.id}>
+            <Face email={p.counterparty} />
             <span className="who">{breakable(t('To {counterparty}', { counterparty: p.counterparty }))}</span>
             <span className="amount">{formatAmount(p.amount)}</span>
             {p.note && <span className="message"><bdi>{p.note}</bdi></span>}

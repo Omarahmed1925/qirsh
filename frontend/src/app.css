@@ -32,7 +32,8 @@ h2 { font-size: var(--text-l); }
 .app { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(27rem, 1fr); min-height: 100dvh; }
 
 /* The tray the coin lies in. The whole coin fits in it, whatever the shape of the window. */
-.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; container-type: size; background: var(--tray); transition: background-color var(--medium); }
+.stage { position: sticky; top: 0; height: 100dvh; overflow: clip; container-type: size; color: var(--on-tray); background: radial-gradient(circle at 50% 50%, var(--tray-2), var(--tray) 75%); }
+.stage :focus-visible { outline-color: var(--on-tray); }
 .coin {
   --size: min(80cqw, 80cqh);
   position: absolute;
@@ -53,6 +54,15 @@ h2 { font-size: var(--text-l); }
 /* Room for the shadow around it: the same number as ROOM in Scene.tsx. */
 .coin-scene { inset: -12%; animation: roll-in var(--roll) var(--ease-roll); }
 @keyframes roll-in { from { translate: -125%; } }
+/* Two layers of fine lines behind the coin. They fade out before they reach any text. */
+.rosette { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+.rosette > div { position: absolute; top: 50%; left: 50%; width: calc(2.1 * var(--place, min(100cqw, 100cqh))); aspect-ratio: 1; translate: -50% -50%; mask: radial-gradient(closest-side, #000 45%, transparent); animation: engrave var(--engrave) var(--ease) backwards; }
+.rosette svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: var(--turn, 0deg); transition: rotate var(--slow) ease-out; animation: turn-in var(--engrave) var(--ease) backwards; }
+.rosette svg + svg { rotate: calc(-1 * var(--turn, 0deg)); --from: 80deg; }
+.rosette path { fill: none; stroke: var(--on-tray); stroke-width: 0.9; opacity: 0.3; }
+.rosette svg + svg path { stroke: var(--gold); opacity: 0.38; }
+@keyframes engrave { from { opacity: 0; scale: 0.6; } }
+@keyframes turn-in { from { transform: rotate(var(--from, -80deg)); } }
 .flying { position: fixed; top: -2.5rem; left: -2.5rem; width: 5rem; height: 5rem; pointer-events: none; z-index: 2; }
 
 .side { position: relative; z-index: 1; display: flex; flex-direction: column; padding: var(--s6) clamp(var(--s4), 4vw, var(--s16)) var(--s6); min-width: 0; }
@@ -90,7 +100,14 @@ nav a {
 }
 nav a .icon { width: 1.4em; height: 1.4em; }
 nav a:hover { color: var(--ink); }
-nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight: 700; }
+nav a[aria-current] { color: var(--ink); font-weight: 700; }
+nav a[aria-current] .icon { color: var(--primary); }
+nav a .icon { transition: scale var(--medium) var(--ease-drop), color var(--fast); }
+nav a:hover .icon { scale: 1.15; }
+/* It lies in the first place, as large as a link, and moves by its own size. */
+nav { position: relative; grid-auto-rows: 1fr; }
+nav > a:first-of-type { grid-area: 1 / 1; }
+.here { grid-area: 1 / 1; border-radius: var(--radius-control); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); translate: 0 calc(var(--at) * (100% + var(--s1))); transition: translate var(--slow) var(--ease); }
 
 /* Each part of a page keeps clear of the sides by itself, so the balance's band can reach them. */
 .inside .below-header { --edge: clamp(var(--s4), 4vw, var(--s12)); padding: 0 0 var(--s6); }
@@ -102,19 +119,28 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 
 /* The balance lies in the coin's tray. It reaches the edges of the page. */
 .band {
-  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; height: clamp(13rem, 38dvh, 20rem);
-  background: var(--tray); transition: background-color var(--medium);
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; position: relative;
+  --place: clamp(13rem, 38dvh, 20rem); height: var(--place);
+  margin: var(--s4) var(--s4) 0; border-radius: var(--radius-panel); overflow: clip; color: var(--on-tray);
+  background: radial-gradient(circle at 80% 50%, var(--tray-2), var(--tray) 70%);
 }
+[dir='rtl'] .band { background: radial-gradient(circle at 20% 50%, var(--tray-2), var(--tray) 70%); }
+.band :focus-visible { outline-color: var(--on-tray); }
 .band[hidden] { display: none; }
-.band .stage { position: static; width: clamp(13rem, 38dvh, 20rem); height: 100%; overflow: visible; background: none; }
-.band .stage .coin { position: relative; --size: min(84cqw, 84cqh); }
-.band .money { min-width: 0; }
+.band .stage { position: relative; width: var(--place); height: 100%; overflow: visible; background: none; }
+.band .stage .coin { --size: min(84cqw, 84cqh); }
+.band .money { min-width: 0; position: relative; }
+/* Around the middle of the coin, which is at the end of the band. */
+.band .rosette > div { left: auto; inset-inline-end: calc(var(--edge) + var(--place) / 2); translate: 50% -50%; }
+[dir='rtl'] .band .rosette > div { translate: -50% -50%; }
 .band .balance { margin-bottom: 0; font-size: min(var(--text-money), 9cqw); }
-.band .balance small, .band .balance-label { color: var(--ink); }
-.band .skeleton i { background: color-mix(in srgb, var(--ink) 18%, var(--tray)); }
+.band .balance small, .band .balance-label, .band .aside { color: var(--on-tray); }
+.band .skeleton i { background: color-mix(in srgb, var(--on-tray) 22%, transparent); }
 
 .columns { display: grid; grid-template-columns: minmax(0, var(--form-width)) minmax(0, 1fr); gap: var(--s8) var(--s16); max-width: calc(76rem + 2 * var(--edge)); padding-top: var(--s8); }
 .columns > .activity { margin-top: 0; }
+
+
 .actions .banner { margin-bottom: var(--s6); }
 .actions .money-form .banner { margin-bottom: 0; }
 
@@ -156,7 +182,7 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 .months button { display: grid; gap: var(--s1); justify-items: center; min-width: 0; padding: var(--s6) 0 var(--s2); border: 0; background: none; color: var(--ink-2); font: inherit; font-size: min(var(--text-s), 3.2vw); cursor: pointer; }
 .months button[aria-pressed='true'] { color: var(--ink); font-weight: 660; }
 .months .column { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 8rem; border-bottom: 1px solid var(--control); }
-.months i { display: block; width: min(1.5rem, 60%); border-radius: 4px 4px 0 0; background: var(--control); transform-origin: bottom; transition: height var(--slow) var(--ease), background var(--fast); animation: grow-up var(--slow) var(--ease) both; }
+.months i { display: block; width: min(3rem, 64%); border-radius: var(--s2) var(--s2) 0 0; background: color-mix(in srgb, var(--primary) 35%, var(--raised)); transform-origin: bottom; transition: height var(--slow) var(--ease), background var(--fast); animation: grow-up var(--slow) var(--ease) both; }
 .months button:hover i { background: var(--ink-2); }
 .months button[aria-pressed='true'] i { background: var(--primary); }
 .months .tip { position: absolute; inset: 0 0 auto; color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; transition: opacity var(--fast); }
@@ -186,13 +212,12 @@ nav a { position: relative; }
 
 .jar-list > li {
   display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s4) var(--s8); align-items: end;
-  margin-top: var(--s8); padding-bottom: var(--s8); border-bottom: 1px solid var(--line);
+  margin-top: var(--s4);
 }
-.jar-list > li:last-child { border-bottom: 0; }
 .jar-picture { width: 100%; align-self: end; }
 .jar-picture :is(.rim, .shine) { fill: none; stroke: var(--control); stroke-width: 2.5; stroke-linecap: round; }
 .jar-picture .shine { stroke: var(--raised); stroke-width: 5; opacity: 0.75; }
-.jar-picture .glass { fill: var(--tray); fill-opacity: 0.55; }
+.jar-picture .glass { fill: var(--tray-2); fill-opacity: 0.22; }
 .jar-picture .lid { fill: var(--primary); }
 .jar-picture .lid + .rim { stroke: var(--on-primary); stroke-width: 1.5; opacity: 0.6; }
 .jar-picture .rolls > g { animation: into-jar var(--slow) calc(var(--fast) * var(--turn) * 0.6) var(--ease) both; }
@@ -236,8 +261,12 @@ nav a { position: relative; }
 .button:active:not(:disabled, [aria-disabled]) { scale: 0.97; }
 .button.primary { background: var(--primary); color: var(--on-primary); }
 .button.primary:hover { background: var(--primary-hover); }
+/* Light runs over it once, as over metal. */
+.button.primary { position: relative; }
+.button.primary::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.45) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat; pointer-events: none; }
+.button.primary:hover:not(:disabled, [aria-disabled])::after { background-position: 0 0; transition: background-position var(--slow) var(--ease); }
 .button.secondary { border-color: var(--control); background: transparent; }
-.button.secondary:hover { background: var(--raised); }
+.button.secondary:hover { border-color: var(--ink); }
 .button.quiet { padding-inline: var(--s3); background: none; font-weight: 560; }
 .button.quiet, .link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.25em; }
 .button.quiet { transition: text-decoration-color var(--fast), scale var(--fast) var(--ease); }
@@ -429,6 +458,41 @@ nav a { position: relative; }
 .toast-in-page .toast { margin-bottom: var(--s6); }
 @keyframes rise { from { translate: 0 var(--s4); opacity: 0; } }
 
+/* ---------- surfaces, tiles and faces ---------- */
+
+/* What belongs together lies on one surface. Nothing inside it gets another. */
+.columns { align-items: start; }
+.columns > .activity, .actions > .held, .titled > .day, .titled.requests > .held, .spending, .jar-list > li, .actions > .money-form, .titled > .money-form, .actions > .my-code {
+  padding: var(--panel); border-radius: var(--radius-panel); background: var(--raised);
+}
+.inside main { --panel: clamp(var(--s4), 2.5vw, var(--s6)); }
+.columns .question, .titled .question { background: var(--page); border: 1.5px solid var(--primary); border-radius: var(--radius-control); }
+.inside main :is(.columns, .titled) .input, .choice span { background: var(--page); }
+
+/* The four things to do. The icon says which at a glance. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); gap: var(--s3); }
+.tiles .button { flex-direction: column; justify-content: flex-start; gap: var(--s3); min-width: 0; padding: var(--s4) var(--s2); border-color: transparent; font-size: var(--text-s); line-height: 1.3; }
+.tiles .secondary { background: var(--raised); }
+.tiles .secondary:hover { border-color: var(--control); }
+.tiles .icon { width: 1.75rem; height: 1.75rem; transition: translate var(--medium) var(--ease-drop), rotate var(--medium) var(--ease-drop); }
+.tiles .secondary .icon { color: var(--primary); }
+.tiles .button:hover:enabled .icon { translate: 0 -0.2rem; }
+.tiles .button:first-child:hover:enabled .icon { translate: 0.2rem -0.2rem; }
+.tiles .button:nth-child(2):hover:enabled .icon { rotate: 90deg; }
+
+/* Someone's letter on their color, at the start of their row. */
+:is(.day, .held) li { --face: min(2.75rem, 13vw); position: relative; padding-inline-start: calc(var(--face) + var(--s3)); align-content: center; min-height: calc(var(--face) + var(--s3)); }
+.face { position: absolute; inset-block-start: var(--s3); inset-inline-start: 0; display: grid; place-items: center; width: var(--face); height: var(--face); border-radius: 50%; color: var(--gem-ink); font: 700 calc(var(--face) * 0.42) / 1 var(--font); }
+.face::before { content: attr(data-letter); }
+.face.plain { background: var(--page); color: var(--primary); }
+.face.plain::before { content: none; }
+.titled + .spending { margin: var(--s4) var(--edge) 0; padding: var(--panel); max-width: 44rem; }
+.columns > .activity, .actions > .held, .titled.requests > .held { margin-top: 0; }
+.actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+.actions > [role='status']:not(:has(*)), .actions > .toast-in-page:not(:has(*)) { display: none; }
+.titled > .day { margin-top: var(--s4); }
+.titled.requests > .held { margin-top: var(--s6); }
+
 /* ---------- arriving ---------- */
 
 /* A page comes in from the top down, once. After that, only what is new does. */
@@ -443,6 +507,17 @@ nav a { position: relative; }
 /* These have an animation of their own, or are the box around what arrives. */
 .below-header > main > :is(.skeleton, .auth, .money-form, .admin, .failed, .toast-in-page) { animation: none; }
 .below-header > main > .skeleton { animation: appear var(--medium) 200ms both; }
+
+/* The rows of a list come one after the other. */
+li:nth-child(2) { animation-delay: calc(var(--slow) / 14); }
+li:nth-child(3) { animation-delay: calc(var(--slow) / 9); }
+li:nth-child(4) { animation-delay: calc(var(--slow) / 6); }
+li:nth-child(n + 5) { animation-delay: calc(var(--slow) / 4.5); }
+
+/* The new theme opens out over the old one. See openOut in motion.ts. */
+.opening * { transition: none !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition { pointer-events: none; }
 
 /* ---------- without WebGL ---------- */
 
@@ -465,7 +540,7 @@ nav a { position: relative; }
   .side > header { column-gap: 0; width: calc(min(100%, 34rem) + var(--s2)); margin-inline: max(0px, (100% - 34rem) / 2) 0; }
   .side > header .button { padding-inline: var(--s2); }
   .wordmark { font-size: 1.25rem; }
-  h1 { font-stretch: 95%; } /* A long word fits at 200% text, and a short title on one line. */
+  h1, h2 { font-stretch: 95%; } /* A long word fits at 200% text, and a short title on one line. */
   .below-header > main { padding-top: var(--s6); margin-inline: auto; }
   .toast-region { width: 100%; max-width: 34rem; margin-inline: auto; }
 
@@ -478,15 +553,25 @@ nav a { position: relative; }
   /* Its text stays small, as in a phone's own apps, so every page fits in the bar. */
   nav a { flex-direction: column; justify-content: center; gap: 0; min-height: var(--bar); padding: var(--s1); border-radius: 0; font-size: min(var(--text-s), 4cqw + 0.25rem, 4.2vw); line-height: 1.3; }
   .count { position: absolute; top: 0.125rem; inset-inline-start: calc(50% + 0.5rem); margin: 0; font-size: min(var(--text-s), 4vw); }
-  nav a[aria-current] { background: none; box-shadow: inset 0 3px var(--ink); }
+  nav { grid-auto-rows: auto; }
+  .inside main { --panel: min(var(--s4), 4vw); }
+  .months { margin-inline: calc(-0.8 * var(--panel)); }
+  /* A payment of a million fits on its button at 200% text. */
+  .inside main .row .button { min-width: 0; padding-inline: min(var(--s4), 3vw); }
+  .question { padding-inline: min(var(--s4), 3vw); }
+  /* Under the face too, not only beside it. */
+  .held .question { flex: 0 0 calc(100% + var(--face) + var(--s3)); margin-inline-start: calc(-1 * (var(--face) + var(--s3))); }
+  .here { border-radius: 16px; margin: var(--s1); translate: calc(var(--at) * (100% + 2 * var(--s1))) 0; }
+  [dir='rtl'] .here { translate: calc(var(--at) * (-100% - 2 * var(--s1))) 0; }
   .inside .below-header { --edge: max(var(--s4), (100vw - 34rem) / 2); }
   .inside .toast-region { max-width: none; bottom: calc(var(--bar) + var(--s4)); }
   /* What is scrolled into view stops above the navigation. */
   html:has(.inside) { scroll-padding-bottom: 5rem; }
-  .band { height: auto; padding-block: var(--s4); }
-  .band .stage { width: min(9rem, 38cqw); height: min(9rem, 38cqw); }
+  .band { --place: min(9rem, 34vw); height: auto; padding-block: var(--s4); margin: var(--s1) max(var(--s3), var(--edge) - var(--s6)) 0; }
+  .band .stage { width: var(--place); height: var(--place); }
+  .band .rosette > div { top: calc(var(--s4) + var(--place) / 2); }
   .columns { grid-template-columns: minmax(0, 1fr); padding-top: var(--s6); }
-  .columns > .activity { margin-top: var(--s4); }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
 }
 
 /* A phone: the amount gets a line of its own, so a long one fits. */

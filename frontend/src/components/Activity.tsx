@@ -1,5 +1,6 @@
 import type { Transfer } from '../api';
 import { formatAmount, isOut, signed } from '../money';
+import { Face } from './Face';
 import { LOCALE, t as tr } from '../i18n';
 
 export function describe(t: Transfer) {
@@ -54,6 +55,7 @@ export function Activity({ transfers, dayLevel: Day = 'h3' }: { transfers: Trans
       <ul>
         {items.map((t) => (
           <li key={t.id}>
+            <Face email={t.counterparty} jar={t.jar !== null} />
             <span className="who">{describe(t)}</span>
             <span className={isOut(t.kind) ? 'amount' : 'amount in'}>{signed(t.kind, t.amount)}</span>
             {t.note && <span className="message"><bdi>{t.note}</bdi></span>}
