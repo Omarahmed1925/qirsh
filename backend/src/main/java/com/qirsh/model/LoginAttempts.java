@@ -8,18 +8,24 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** The wrong passwords sent for one email. After too many, every login for that email has to wait. */
+/**
+ * The wrong passwords sent for one email, either from one place or from everywhere. After too many, the next login has to
+ * wait. The number for one place is low, because it is one person who guesses. The number for everywhere is higher, so a
+ * stranger who guesses doesn't lock the owner out.
+ */
 @Entity
 @Table(name = "login_attempts")
 public class LoginAttempts {
 
-    private static final int TRIES = 5;
+    public static final int FROM_ONE_PLACE = 5;
+    public static final int FROM_EVERYWHERE = 50;
     /** Also how long a wrong password is remembered. */
     private static final Duration WAIT = Duration.ofMinutes(15);
 
+    /** A hash of the email, or of the email and the place. */
     @Id
     @Column(name = "email_hash")
-    private String emailHash;
+    private String hash;
 
     @Column(name = "wrong_passwords")
     private int wrongPasswords;
@@ -30,8 +36,8 @@ public class LoginAttempts {
     protected LoginAttempts() {
     }
 
-    public LoginAttempts(String emailHash) {
-        this.emailHash = emailHash;
+    public LoginAttempts(String hash) {
+        this.hash = hash;
     }
 
     public void addWrongPassword(Instant now) {
@@ -39,8 +45,8 @@ public class LoginAttempts {
         lastWrongAt = now;
     }
 
-    public boolean mustWait(Instant now) {
-        return wrongPasswords >= TRIES && !isForgotten(now);
+    public boolean mustWait(int tries, Instant now) {
+        return wrongPasswords >= tries && !isForgotten(now);
     }
 
     /** Rounded up, so a wait that isn't over never says 0. */

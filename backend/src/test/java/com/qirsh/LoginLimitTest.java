@@ -24,7 +24,10 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
-/** Five wrong passwords make an email wait 15 minutes, so nobody can guess at full speed. */
+/**
+ * Five wrong passwords from one place make an email wait 15 minutes there, so nobody can guess at full speed. Everywhere
+ * else its owner can still log in, until there are fifty.
+ */
 @IntegrationTest
 class LoginLimitTest extends ApiTestSupport {
 
@@ -88,13 +91,13 @@ class LoginLimitTest extends ApiTestSupport {
         register(email);
         startWait(email);
         letTimePass(email, Duration.ofMinutes(10));
-        Map<String, Object> before = attempts(email);
+        var before = allAttempts();
 
         for (String password : List.of(WRONG, PASSWORD, WRONG)) {
             assertMustWait(login(email, password));
         }
 
-        assertThat(attempts(email)).isEqualTo(before);
+        assertThat(allAttempts()).isEqualTo(before);
         letTimePass(email, Duration.ofMinutes(5));
         login(email, PASSWORD).andExpect(status().isOk());
     }
@@ -228,6 +231,75 @@ class LoginLimitTest extends ApiTestSupport {
     }
 
     @Test
+    void aStrangerWhoGuessesDoesntLockTheOwnerOut() throws Exception {
+        String email = newEmail(), stranger = newIp(), home = newIp();
+        register(email);
+        for (int i = 1; i <= 5; i++) {
+            login(email, WRONG, stranger);
+        }
+        assertMustWait(login(email, PASSWORD, stranger));
+        login(email, PASSWORD, home).andExpect(status().isOk());
+        assertMustWait(login(email, PASSWORD, stranger));
+    }
+
+    /** One home has all the addresses that begin with the same 64 bits, and what isn't an address is one place. */
+    @ParameterizedTest
+    @CsvSource({ "2001:db8:1:2::1, 2001:db8:1:2:ffff::9, 2001:db8:1:3::1", "nonsense, unknown, 192.0.2.1" })
+    void addressesOfOneHomeCountTogether(String first, String second, String other) throws Exception {
+        String email = newEmail();
+        register(email);
+        for (int i = 1; i <= 4; i++) {
+            assertWrong(login(email, WRONG, i % 2 == 0 ? first : second));
+        }
+        assertMustWait(login(email, WRONG, first));
+        assertMustWait(login(email, PASSWORD, second));
+        login(email, PASSWORD, other).andExpect(status().isOk());
+    }
+
+    /** Someone with many addresses gets fifty tries in total, and a new password still ends the wait. */
+    @Test
+    void fiftyWrongPasswordsFromEverywhereStartAWaitForEveryone() throws Exception {
+        String email = newEmail(), newPassword = "battery staple";
+        register(email);
+        for (int i = 1; i <= 49; i++) {
+            assertWrong(login(email, WRONG, newIp()));
+        }
+        assertMustWait(login(email, WRONG, newIp()));
+        assertMustWait(login(email, PASSWORD, newIp()));
+
+        db.update("update sent_emails set sent_at = sent_at - interval '2 minutes' where email = ?", email);
+        verify(linkFor(email), newPassword).andExpect(status().isOk());
+        login(email, newPassword, newIp()).andExpect(status().isOk());
+    }
+
+    /** The person chose it on their phone, and goes back to the computer where they guessed. */
+    @Test
+    void aNewPasswordEndsTheWaitEverywhere() throws Exception {
+        String email = newEmail(), computer = newIp(), other = newIp(), newPassword = "battery staple";
+        register(email);
+        for (String ip : List.of(computer, other)) {
+            for (int i = 1; i <= 5; i++) {
+                login(email, WRONG, ip);
+            }
+            assertMustWait(login(email, PASSWORD, ip));
+        }
+        db.update("update sent_emails set sent_at = sent_at - interval '2 minutes' where email = ?", email);
+        verify(linkFor(email), newPassword).andExpect(status().isOk());
+        for (String ip : List.of(computer, other)) {
+            login(email, newPassword, ip).andExpect(status().isOk());
+        }
+    }
+
+    /** The lock for one email makes these take turns, and none of them may fail. */
+    @Test
+    @Timeout(60)
+    void rightPasswordsAtTheSameTimeAllWork() throws Exception {
+        String email = newEmail();
+        register(email);
+        assertThat(atOnce(4, () -> login(email, PASSWORD))).containsOnly("200");
+    }
+
+    @Test
     void anEmptyFieldIsntATry() throws Exception {
         String email = newEmail();
         long rows = rows();
@@ -254,6 +326,7 @@ class LoginLimitTest extends ApiTestSupport {
         assertThat(row).containsOnlyKeys("email_hash", "wrong_passwords", "last_wrong_at");
         assertThat(row.toString()).doesNotContain(email).doesNotContain(WRONG);
         assertThat(row.get("email_hash").toString()).matches("[0-9a-f]{64}");
+        assertThat(allAttempts().toString()).doesNotContain(email).doesNotContain(WRONG).doesNotContain("127.0.0.1");
     }
 
     // ---------- helpers ----------
@@ -278,12 +351,18 @@ class LoginLimitTest extends ApiTestSupport {
         return answer.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
-    /** Moves this email's last wrong password into the past, as if time had passed. */
+    /**
+     * Moves every wrong password into the past, as if time had passed. The rows per place can't be told apart from here,
+     * and every test has its own emails.
+     */
     private void letTimePass(String email, Duration time) {
-        int changed = db.update("""
-                update login_attempts set last_wrong_at = last_wrong_at - make_interval(secs => ?)
-                where email_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')""", (double) time.toSeconds(), email);
-        assertThat(changed).isEqualTo(1);
+        assertThat(attempts(email)).isNotEmpty();
+        db.update("update login_attempts set last_wrong_at = last_wrong_at - make_interval(secs => ?)",
+                (double) time.toSeconds());
+    }
+
+    private List<Map<String, Object>> allAttempts() {
+        return db.queryForList("select * from login_attempts order by email_hash");
     }
 
     private Map<String, Object> attempts(String email) {
@@ -304,7 +383,7 @@ class LoginLimitTest extends ApiTestSupport {
                 futures.add(pool.submit(() -> {
                     start.await();
                     var response = call.call().andReturn().getResponse();
-                    return response.getStatus() + " " + JsonPath.read(response.getContentAsString(), "$.code");
+                    return response.getStatus() == 200 ? "200" : response.getStatus() + " " + JsonPath.read(response.getContentAsString(), "$.code");
                 }));
             }
             List<String> answers = new ArrayList<>();

@@ -1,6 +1,7 @@
 package com.qirsh.service;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -10,6 +11,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,10 +40,15 @@ import com.qirsh.repository.LoginAttemptsRepository;
 import com.qirsh.repository.SentEmailRepository;
 import com.qirsh.repository.UserRepository;
 import com.qirsh.repository.WalletRepository;
+import com.qirsh.util.NetworkPlace;
 import com.qirsh.util.WaitTime;
 
 @Service
 public class AuthService {
+
+    /** Who a link is for. {@code hasWallet} means that it gives that wallet a new password. */
+    public record Link(String email, boolean hasWallet) {
+    }
 
     public record Token(String accessToken, long expiresInSeconds) {
     }
@@ -62,11 +71,12 @@ public class AuthService {
     private final PasswordEncoder passwords;
     private final JwtEncoder jwt;
     private final JwtProperties properties;
+    private final SecretKey key;
     private final String unknownUserHash;
 
     AuthService(UserRepository users, WalletRepository wallets, SentEmailRepository emails,
             LoginAttemptsRepository attempts, Mailer mailer, TransactionTemplate transaction,
-            PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties) {
+            PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties, SecretKey key) {
         this.users = users;
         this.wallets = wallets;
         this.emails = emails;
@@ -76,12 +86,13 @@ public class AuthService {
         this.passwords = passwords;
         this.jwt = jwt;
         this.properties = properties;
+        this.key = key;
         this.unknownUserHash = passwords.encode("no user has this password");
     }
 
     /**
-     * Emails a link that opens an account, or "you already have one". The caller can't tell which, so nobody can
-     * use this to find out who has an account. Returns the address the email went to.
+     * Emails a link that opens an account, or gives the one that is there a new password. The caller can't tell which,
+     * so nobody can use this to find out who has an account. Returns the address the email went to.
      */
     public String register(String email) {
         String address = normalize(email);
@@ -90,10 +101,10 @@ public class AuthService {
         // don't hold a database connection while we wait for it.
         SentEmail record = transaction.execute(tx -> recordEmail(address, token));
         try {
-            if (record.hasLink()) {
-                mailer.sendLink(address, token);
+            if (users.existsByEmailAndEmailVerifiedAtIsNotNull(address)) {
+                mailer.sendNewPasswordLink(address, token);
             } else {
-                mailer.sendAlreadyHasWallet(address);
+                mailer.sendLink(address, token);
             }
         } catch (MailException e) {
             log.warn("An email wasn't sent: {}", Mailer.describe(e));
@@ -122,30 +133,30 @@ public class AuthService {
                     "We already sent an email. Check your inbox and spam, or try again in " + WaitTime.inWords(wait) + ".",
                     WaitTime.seconds(wait));
         }
-        boolean hasAccount = users.existsByEmailAndEmailVerifiedAtIsNotNull(address);
-        return emails.save(new SentEmail(address, hasAccount ? null : hash(token), now));
+        return emails.save(new SentEmail(address, hash(token), now));
     }
 
-    /** Returns the address a link is for. Changes nothing, because mail scanners open links too. */
+    /** Changes nothing, because mail scanners open links too. */
     @Transactional(readOnly = true)
-    public String checkLink(String token) {
+    public Link checkLink(String token) {
         SentEmail link = findLink(token);
-        requireUsable(link);
-        return link.getEmail();
+        User owner = users.findByEmail(link.getEmail()).orElse(null);
+        requireUsable(link, owner);
+        return new Link(link.getEmail(), owner != null && owner.getEmailVerifiedAt() != null);
     }
 
     /**
-     * Uses a link: opens the account and its wallet, or takes over an account whose address was never checked.
-     * That one keeps its wallet and gets the new password.
+     * Uses a link: opens the account and its wallet, or gives the account that is there a new password. That one keeps
+     * its wallet, and every login from before ends.
      */
     public Token verify(String token, String password) {
         User user = transaction.execute(tx -> {
             SentEmail link = findLink(token);
             // Of two requests for one address, the second waits here and then finds the link used.
             emails.lockAddress(link.getEmail());
-            requireUsable(link);
             // The user is locked too: saving writes the whole row, and must not undo a suspension made meanwhile.
             User owner = users.findByEmailForUpdate(link.getEmail()).orElse(null);
+            requireUsable(link, owner);
             boolean isNew = owner == null;
             if (isNew) {
                 owner = new User(link.getEmail());
@@ -155,7 +166,7 @@ public class AuthService {
             if (isNew) {
                 wallets.save(new Wallet(users.save(owner)));
             }
-            clearWrongPasswords(hash(link.getEmail()));
+            clear(hash(link.getEmail())); // The counts per place end by themselves: see placeHash.
             return owner;
         });
         return logIn(user);
@@ -166,9 +177,10 @@ public class AuthService {
                 () -> ApiException.unprocessable("LINK_INVALID", "This link doesn't work. Get a new one."));
     }
 
-    /** One used link ends all links for its address, so a verified address means this link is over. */
-    private void requireUsable(SentEmail link) {
-        if (users.existsByEmailAndEmailVerifiedAtIsNotNull(link.getEmail())) {
+    /** One used link ends all links that were sent to its address before. */
+    private static void requireUsable(SentEmail link, User owner) {
+        Instant lastUsed = owner == null ? null : owner.getEmailVerifiedAt();
+        if (lastUsed != null && !link.getSentAt().isAfter(lastUsed)) {
             throw ApiException.unprocessable("LINK_USED", "This link was already used. Log in.");
         }
         if (link.getSentAt().plus(LINK_WORKS_FOR).isBefore(Instant.now())) {
@@ -180,38 +192,73 @@ public class AuthService {
      * Not one transaction: the count has to stay when the login is refused, and BCrypt is slow, so we don't hold a
      * database connection while it runs.
      */
-    public Token login(String email, String password) {
+    public Token login(String email, String password, String ip) {
         String address = normalize(email);
-        String emailHash = hash(address);
-        // Counted as wrong before checking, so of many guesses at once only the allowed number is checked.
-        LoginAttempts tries = transaction.execute(tx -> countAsWrong(emailHash));
         User user = users.findByEmail(address).orElse(null);
+        String everywhere = hash(address);
+        String place = placeHash(address, user, ip);
+        // Counted as wrong before checking, so of many guesses at once only the allowed number is checked.
+        Runnable requireNoWait = transaction.execute(tx -> countAsWrong(everywhere, place));
         // Hash even when the email is unknown, so response time doesn't reveal who has an account.
         boolean matches = passwords.matches(password, user == null ? unknownUserHash : user.getPasswordHash());
         if (user == null || !matches) {
-            requireNoWait(tries);
+            requireNoWait.run();
             throw ApiException.unauthorized("BAD_CREDENTIALS", "The email or password is wrong.");
         }
-        transaction.executeWithoutResult(tx -> clearWrongPasswords(emailHash));
+        transaction.executeWithoutResult(tx -> {
+            clear(everywhere);
+            clear(place);
+        });
         return logIn(user);
     }
 
-    private LoginAttempts countAsWrong(String emailHash) {
-        attempts.lock(emailHash);
-        LoginAttempts tries = attempts.findById(emailHash).orElseGet(() -> new LoginAttempts(emailHash));
-        requireNoWait(tries);
-        tries.addWrongPassword(Instant.now());
-        return attempts.save(tries);
-    }
-
-    private void clearWrongPasswords(String emailHash) {
-        attempts.lock(emailHash);
-        attempts.deleteById(emailHash);
-    }
-
-    private static void requireNoWait(LoginAttempts tries) {
+    /** Returns a check that refuses if the next login has to wait. Both rows are always locked in the same order. */
+    private Runnable countAsWrong(String everywhere, String place) {
+        LoginAttempts all = lockAttempts(everywhere);
+        LoginAttempts here = lockAttempts(place);
+        Runnable requireNoWait = () -> {
+            requireNoWait(here, LoginAttempts.FROM_ONE_PLACE);
+            requireNoWait(all, LoginAttempts.FROM_EVERYWHERE);
+        };
+        requireNoWait.run();
         Instant now = Instant.now();
-        if (tries.mustWait(now)) {
+        for (LoginAttempts tries : List.of(all, here)) {
+            tries.addWrongPassword(now);
+            attempts.save(tries);
+        }
+        return requireNoWait;
+    }
+
+    private LoginAttempts lockAttempts(String hash) {
+        attempts.lock(hash);
+        return attempts.findById(hash).orElseGet(() -> new LoginAttempts(hash));
+    }
+
+    private void clear(String hash) {
+        attempts.lock(hash);
+        attempts.deleteById(hash);
+    }
+
+    /**
+     * Names one email's tries from one place. An IP address is personal data and easy to guess from a plain hash, so this
+     * one needs our key. The moment of the last new password is part of it, so choosing one ends the wait everywhere.
+     */
+    private String placeHash(String address, User user, String ip) {
+        Instant since = user == null ? null : user.getEmailVerifiedAt();
+        String text = String.join("\n", "login", NetworkPlace.keyOf(NetworkPlace.parse(ip)),
+                since == null ? "" : since.toString(), address);
+        try {
+            Mac mac = Mac.getInstance(key.getAlgorithm());
+            mac.init(key);
+            return HexFormat.of().formatHex(mac.doFinal(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void requireNoWait(LoginAttempts tries, int most) {
+        Instant now = Instant.now();
+        if (tries.mustWait(most, now)) {
             long seconds = tries.secondsLeft(now);
             long minutes = Math.ceilDiv(seconds, 60);
             throw ApiException.tooManyRequests("TOO_MANY_LOGINS", "Too many wrong passwords. Try again in "

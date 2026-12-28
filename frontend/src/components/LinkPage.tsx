@@ -7,7 +7,7 @@ export type Entry = 'register' | 'login';
 /** Why a link can't be used, and what to do instead. */
 const DEAD_ENDS: Record<string, { title: string; text: string; next: Entry; action: string }> = {
   LINK_EXPIRED: { title: 'This link has expired', text: 'Links work for 24 hours. Get a new one to continue.', next: 'register', action: 'Get a new link' },
-  LINK_USED: { title: 'This link was already used', text: 'Your wallet is open. Log in with the password you chose.', next: 'login', action: 'Log in' },
+  LINK_USED: { title: 'This link was already used', text: 'Log in with the password you chose.', next: 'login', action: 'Log in' },
   LINK_INVALID: { title: "This link doesn't work", text: 'Part of it may be missing. Open it from the email again, or get a new one.', next: 'register', action: 'Get a new link' },
   ACCOUNT_SUSPENDED: { title: "You can't use this account", text: "It is suspended. Your new password is saved, but it won't work until the suspension ends.", next: 'login', action: 'Go to log in' },
 };
@@ -16,9 +16,9 @@ type State =
   | { step: 'checking' }
   | { step: 'failed'; message: string }
   | { step: 'dead-end'; code: string }
-  | { step: 'ready'; email: string };
+  | { step: 'ready'; email: string; hasWallet: boolean };
 
-/** Where an emailed link leads: choose a password, and the account opens. */
+/** Where an emailed link leads: choose a password, or a new one, and the wallet opens. */
 export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   token: string;
   onEmail: (email: string) => void;
@@ -35,8 +35,8 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   const load = useCallback(async () => {
     setState({ step: 'checking' });
     try {
-      const { email } = await api.checkLink(token);
-      setState({ step: 'ready', email });
+      const { email, hasWallet } = await api.checkLink(token);
+      setState({ step: 'ready', email, hasWallet });
       onEmail(email);
     } catch (error) {
       const { code, message } = error as ApiError;
@@ -108,14 +108,18 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   }
   return (
     <form className="auth" onSubmit={submit} noValidate>
-      <Heading>Choose a password</Heading>
-      <p className="lede">You'll use it to log in as <b>{state.email}</b>.</p>
+      <Heading>{state.hasWallet ? 'Choose a new password' : 'Choose a password'}</Heading>
+      <p className="lede">
+        You'll use it to log in as <b>{state.email}</b>.{state.hasWallet && ' You\'ll be logged out everywhere else.'}
+      </p>
       {/* Tells password managers which account the new password is for. */}
       <input type="email" name="email" autoComplete="username" value={state.email} readOnly hidden />
       <Field label="Password" name="password" type="password" autoComplete="new-password" ref={input}
         value={password} error={errors.password} hint="At least 8 characters."
         onValue={(v) => { setPassword(v); if (checked) setErrors({ password: check(v) }); }} />
-      <Button type="submit" busy={busy} busyLabel="Opening your wallet">Open wallet</Button>
+      <Button type="submit" busy={busy} busyLabel="Opening your wallet">
+        {state.hasWallet ? 'Save and open wallet' : 'Open wallet'}
+      </Button>
       <div className="outcomes"><Outcome kind="danger" waiting={busy} text={errors.form} /></div>
     </form>
   );

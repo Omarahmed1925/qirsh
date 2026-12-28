@@ -71,7 +71,11 @@ abstract class ApiTestSupport {
     }
 
     ResultActions login(String email, String password) throws Exception {
-        return auth("login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+        return login(email, password, "127.0.0.1");
+    }
+
+    ResultActions login(String email, String password, String ip) throws Exception {
+        return auth("login", "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password), ip);
     }
 
     private ResultActions auth(String action, String json) throws Exception {

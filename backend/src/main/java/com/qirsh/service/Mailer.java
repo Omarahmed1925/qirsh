@@ -104,14 +104,21 @@ public class Mailer {
                 """.formatted(properties.appUrl(), token));
     }
 
-    void sendAlreadyHasWallet(String to) {
-        send(to, "You already have a Qirsh wallet", """
-                You already have a wallet. Log in.
+    /** For an address that has a wallet, whether its owner forgot the password or that they have one. */
+    void sendNewPasswordLink(String to, String token) {
+        send(to, "Get back into your Qirsh wallet", """
+                You already have a wallet. If you know your password, log in:
 
-                %s
+                %1$s
+
+                If you forgot it, open this link to choose a new one:
+
+                %1$s/#verify=%2$s
+
+                The link works for 24 hours, and only once. A new password logs you out everywhere else.
 
                 If you didn't ask for this, ignore this email. Nothing about your account has changed.
-                """.formatted(properties.appUrl()));
+                """.formatted(properties.appUrl(), token));
     }
 
     /**

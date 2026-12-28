@@ -289,7 +289,8 @@ export const alreadyWentThrough = (transfer: Transfer, loaded: Transfer[]) => lo
 export const api = {
   /** Sends an email. The answer doesn't say whether the address already has an account. */
   register: (email: string) => request<{ email: string }>('POST', '/auth/register', { email }),
-  checkLink: (token: string) => request<{ email: string }>('POST', '/auth/link', { token }),
+  /** `hasWallet`: the link gives that wallet a new password. */
+  checkLink: (token: string) => request<{ email: string; hasWallet: boolean }>('POST', '/auth/link', { token }),
   verify: (token: string, password: string) => enter('verify', { token, password }),
   login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),

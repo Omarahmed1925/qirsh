@@ -9,7 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** An email we sent to an address: with a link, or without one if the address already had an account. */
+/** An email with a link that we sent to an address. */
 @Entity
 @Table(name = "sent_emails")
 public class SentEmail {
@@ -20,7 +20,7 @@ public class SentEmail {
 
     private String email;
 
-    /** Null if the email had no link. */
+    /** Null for emails from before accounts could get a new password. They had no link. */
     @Column(name = "token_hash")
     private String tokenHash;
 
@@ -38,10 +38,6 @@ public class SentEmail {
 
     public String getEmail() {
         return email;
-    }
-
-    public boolean hasLink() {
-        return tokenHash != null;
     }
 
     public Instant getSentAt() {

@@ -121,7 +121,7 @@ class MailerTest {
         }, encryptedMail(), new AppMailProperties("Qirsh <no-reply@test.example>", "http://localhost:5173"));
 
         assertThatThrownBy(() -> mailer.sendLink(address, "abc")).isInstanceOf(MailParseException.class);
-        assertThatThrownBy(() -> mailer.sendAlreadyHasWallet(address)).isInstanceOf(MailParseException.class);
+        assertThatThrownBy(() -> mailer.sendNewPasswordLink(address, "abc")).isInstanceOf(MailParseException.class);
         assertThat(sent).isEmpty();
 
         mailer.sendLink("omar@test.example", "abc");

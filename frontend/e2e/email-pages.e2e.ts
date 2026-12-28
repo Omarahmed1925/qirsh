@@ -198,11 +198,38 @@ test('a suspended account', async ({ page }) => {
   await fitsEverywhere(page);
 });
 
-test('an address that already has a wallet gets an email without a link', async ({ page, alice }) => {
+test('a forgotten password: a new one from an emailed link', async ({ page, otherContext, alice }) => {
+  const elsewhere = await otherContext.newPage();
+  await openWallet(elsewhere, alice);
+  await later(alice.email, '2 minutes');
+  await page.goto('/');
+  await button(page, 'Log in').click();
+  await field(page, 'Email').fill(alice.email);
+  await button(page, 'Forgot your password?').click();
+  await expect(heading(page, 'Get a new password')).toBeVisible();
+  await expect(field(page, 'Email'), 'keeps what was typed').toHaveValue(alice.email);
+  await expect(page.locator('main input'), 'asks only for the email').toHaveCount(1);
+  await fitsEverywhere(page);
+  await button(page, 'Email me a link').click();
+  await expect(heading(page, 'Check your email')).toBeVisible();
+
+  await page.goto(await linkTo(alice.email));
+  await expect(heading(page, 'Choose a new password')).toBeVisible();
+  await says(page, "You'll be logged out everywhere else.");
+  await fitsEverywhere(page);
+  await field(page, 'Password').fill('battery staple');
+  await button(page, 'Save and open wallet').click();
+  await inWallet(page);
+  await elsewhere.reload();
+  await says(elsewhere, 'Your login ended. Log in again to continue.');
+});
+
+test('signing up twice leads back into the wallet', async ({ page, alice }) => {
   await later(alice.email, '2 minutes');
   await register(page, alice.email);
   await expect(heading(page, 'Check your email')).toBeVisible();
   const [newest] = await emailsTo(alice.email);
-  expect(newest!.Text).toContain('You already have a wallet. Log in.');
-  expect(newest!.Text).not.toContain('#');
+  expect(newest!.Text).toContain('You already have a wallet.');
+  await page.goto(await linkTo(alice.email));
+  await expect(heading(page, 'Choose a new password')).toBeVisible();
 });

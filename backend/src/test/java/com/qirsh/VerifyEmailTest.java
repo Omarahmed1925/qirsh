@@ -94,6 +94,7 @@ class VerifyEmailTest extends ApiTestSupport {
         String link = linkFor(email);
         for (int i = 0; i < 2; i++) {
             check(link).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email))
+                    .andExpect(jsonPath("$.hasWallet").value(false))
                     .andExpect(jsonPath("$.accessToken").doesNotExist());
         }
         assertThat(accountsOf(email)).isZero();
@@ -187,9 +188,65 @@ class VerifyEmailTest extends ApiTestSupport {
         assertThat(toKnown.getContentAsString().replace(known, unknown)).isEqualTo(toUnknown.getContentAsString());
         assertThat(toKnown.getHeaderNames()).isEqualTo(toUnknown.getHeaderNames());
         var email = mail.sentTo(known).getLast();
-        assertThat(email.text()).contains("You already have a wallet. Log in.").doesNotContain("verify", "#");
-        assertThat(email.token()).isNull();
+        assertThat(email.text()).contains("You already have a wallet.", "/#verify=" + email.token());
         assertThat(account(known)).isEqualTo(before);
+    }
+
+    @Test
+    void someoneWhoForgotTheirPasswordChoosesANewOne() throws Exception {
+        String email = newEmail();
+        String oldLogin = register(email);
+        topUp(oldLogin, 700).andExpect(status().isCreated());
+        letTimePass(email, Duration.ofMinutes(2));
+
+        String link = linkFor(email);
+        check(link).andExpect(status().isOk()).andExpect(jsonPath("$.hasWallet").value(true));
+        // Asking for a link, and looking at it, changes nothing.
+        login(email, PASSWORD).andExpect(status().isOk());
+        mvc.perform(as(oldLogin, get("/wallets/me"))).andExpect(status().isOk());
+
+        String login = accessToken(verify(link, NEW_PASSWORD).andExpect(status().isOk()));
+        mvc.perform(as(login, get("/wallets/me"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(700));
+        assertRefused(oldLogin); // Whoever knew the old password is out.
+        login(email, PASSWORD).andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
+        login(email, NEW_PASSWORD).andExpect(status().isOk());
+        assertThat(accountsOf(email)).isEqualTo(1);
+        assertThat(walletsOf(email)).isEqualTo(1);
+        assertLinkRefused(link, "LINK_USED");
+    }
+
+    @Test
+    void aNewPasswordEndsAllEarlierLinksAndTheyExpireToo() throws Exception {
+        String email = newEmail();
+        register(email);
+        letTimePass(email, Duration.ofMinutes(2));
+        String first = linkFor(email);
+        letTimePass(email, Duration.ofMinutes(2));
+        // Everything sent is in the past now, and so is the moment the account was opened.
+        db.update("update users set email_verified_at = email_verified_at - interval '10 minutes' where email = ?", email);
+        String second = linkFor(email);
+        verify(second, NEW_PASSWORD).andExpect(status().isOk());
+        assertLinkRefused(first, "LINK_USED");
+
+        letTimePass(email, Duration.ofMinutes(2));
+        String late = linkFor(email);
+        db.update("update users set email_verified_at = email_verified_at - interval '3 days' where email = ?", email);
+        letTimePass(email, Duration.ofHours(24).plusSeconds(1));
+        assertLinkRefused(late, "LINK_EXPIRED");
+        login(email, NEW_PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void aNewPasswordDoesntEndASuspension() throws Exception {
+        String email = newEmail();
+        register(email);
+        letTimePass(email, Duration.ofMinutes(2));
+        String link = linkFor(email);
+        db.update("update users set status = 'SUSPENDED' where email = ?", email);
+        verify(link, NEW_PASSWORD).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+        login(email, NEW_PASSWORD).andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
     }
 
     /** 9 */

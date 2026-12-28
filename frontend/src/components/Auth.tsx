@@ -5,6 +5,12 @@ import { Banner, Button, Field, Heading, Outcome } from './ui';
 
 type Errors = { email?: string; password?: string; form?: string };
 
+const WORDS = {
+  register: { title: 'Open your wallet', lede: 'Hold money and send it to anyone who has a Qirsh account.', ask: 'Already have one?', other: 'Log in' },
+  login: { title: 'Log in to your wallet', lede: 'Your money is where you left it.', ask: 'New to Qirsh?', other: 'Open a wallet' },
+  forgot: { title: 'Get a new password', lede: "We'll email you a link to choose a new one.", ask: 'Remembered it?', other: 'Log in' },
+} as const;
+
 export function Auth({ start, notice, email, onEmail, onEnter }: {
   start: Entry;
   notice: string | null;
@@ -12,7 +18,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
   onEmail: (email: string) => void;
   onEnter: () => void;
 }) {
-  const [mode, setMode] = useState<Entry>(start);
+  const [mode, setMode] = useState<keyof typeof WORDS>(start);
   const [sentTo, setSentTo] = useState<string | null>(null);
   // The account exists, but nobody has shown that this address is theirs.
   const [unverified, setUnverified] = useState<string | null>(null);
@@ -22,11 +28,13 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
   const [busy, setBusy] = useState<'form' | 'link' | null>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
-  const registering = mode === 'register';
+  /** The other two only ask for an email, and send a link to it. */
+  const loggingIn = mode === 'login';
+  const words = WORDS[mode];
 
   const check = (mail: string, pass: string): Errors => ({
     ...(/^\S+@\S+\.\S+$/.test(mail.trim()) ? {} : { email: mail.trim() ? "This doesn't look like an email address." : 'Enter your email.' }),
-    ...(registering || pass ? {} : { password: 'Enter your password.' }),
+    ...(!loggingIn || pass ? {} : { password: 'Enter your password.' }),
   });
 
   const show = (found: Errors) => {
@@ -65,7 +73,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
     const found = check(email, password);
     if (Object.keys(found).length) return show(found);
     void run('form', async () => {
-      if (registering) return sendLink();
+      if (!loggingIn) return sendLink();
       await api.login(email.trim(), password);
       onEnter();
     });
@@ -76,7 +84,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
     if (checked) setErrors(check(mail, pass));
   }
 
-  function open(next: Entry) {
+  function open(next: typeof mode) {
     setMode(next);
     setSentTo(null);
     setUnverified(null);
@@ -86,35 +94,32 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
 
   if (sentTo) {
     return <CheckEmail email={sentTo} onChange={() => {
-      open('register');
+      open(loggingIn ? 'register' : mode);
       requestAnimationFrame(() => emailInput.current?.focus());
     }} />;
   }
 
   return (
     <form className="auth" onSubmit={submit} noValidate>
-      <h1 key={mode}>{registering ? 'Open your wallet' : 'Log in to your wallet'}</h1>
-      <p className="lede" key={`${mode} lede`}>
-        {registering ? 'Hold money and send it to anyone who has a Qirsh account.' : 'Your money is where you left it.'}
-      </p>
+      <h1 key={mode}>{words.title}</h1>
+      <p className="lede" key={`${mode} lede`}>{words.lede}</p>
       {notice && <Banner>{notice}</Banner>}
       <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" ref={emailInput}
-        value={email} error={errors.email} hint={registering ? "We'll send a link to check that it's yours." : undefined}
+        value={email} error={errors.email} hint={mode === 'register' ? "We'll send a link to check that it's yours." : undefined}
         onValue={(v) => { onEmail(v); change(v, password); }} />
-      {!registering && (
+      {loggingIn && (
         <Field label="Password" name="password" type="password" autoComplete="current-password"
           ref={passwordInput} value={password} error={errors.password}
           onValue={(v) => { setPassword(v); change(email, v); }} />
       )}
       <Button type="submit" kind={unverified ? 'secondary' : 'primary'} busy={busy === 'form'}
-        busyLabel={registering ? 'Sending' : 'Logging in'}>
-        {registering ? 'Email me a link' : 'Log in'}
+        busyLabel={loggingIn ? 'Logging in' : 'Sending'}>
+        {loggingIn ? 'Log in' : 'Email me a link'}
       </Button>
       <p className="swap">
-        {registering ? 'Already have one?' : 'New to Qirsh?'}{' '}
-        <button type="button" className="link" onClick={() => open(registering ? 'login' : 'register')}>
-          {registering ? 'Log in' : 'Open a wallet'}
-        </button>
+        {words.ask}{' '}
+        <button type="button" className="link" onClick={() => open(loggingIn ? 'register' : 'login')}>{words.other}</button>
+        {loggingIn && <><br /><button type="button" className="link" onClick={() => open('forgot')}>Forgot your password?</button></>}
       </p>
       <div className="outcomes">
         <Outcome waiting={busy === 'form'}
