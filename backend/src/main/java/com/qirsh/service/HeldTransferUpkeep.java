@@ -28,15 +28,19 @@ public class HeldTransferUpkeep {
     }
 
     /**
-     * Ends the payments that nobody decided about in 7 days. One statement: a row that an admin is deciding about is
-     * locked, and once that ends, the row no longer matches.
+     * Ends the payments that nobody decided about in 7 days, and tells the senders. One statement: a row that an admin is
+     * deciding about is locked, and once that ends, the row no longer matches.
      */
     @Scheduled(cron = "0 7 * * * *")
     @Transactional
     public void expireOld() {
         int expired = db.sql("""
-                update held_transfers set status = 'EXPIRED', decided_at = now()
-                where status = 'HELD' and created_at < now() - interval '7 days'
+                with expired as (
+                    update held_transfers set status = 'EXPIRED', decided_at = now()
+                    where status = 'HELD' and created_at < now() - interval '7 days'
+                    returning from_wallet_id, to_wallet_id, amount)
+                insert into notifications (wallet_id, kind, other_wallet_id, amount)
+                select from_wallet_id, 'HELD_EXPIRED', to_wallet_id, amount from expired
                 """).update();
         if (expired > 0) {
             log.info("Held payments that expired: {}", expired);

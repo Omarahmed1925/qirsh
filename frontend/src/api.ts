@@ -85,6 +85,20 @@ export interface MoneyRequest {
   createdAt: string;
 }
 
+/** Something that happened to the wallet. */
+export interface News {
+  id: number;
+  kind: 'RECEIVED' | 'REQUESTED' | 'REQUEST_DECLINED' | 'PLANNED_SENT' | 'PLANNED_HELD' | 'PLANNED_MISSED' | 'HELD_RELEASED'
+    | 'HELD_DECLINED' | 'HELD_EXPIRED' | 'TAKEN_BACK' | 'CAME_BACK' | 'FROZEN' | 'UNFROZEN';
+  counterparty: string | null;
+  amount: number | null;
+  createdAt: string;
+  read: boolean;
+}
+
+/** The newest 50. `unread` counts the older ones too. */
+export interface NewsList { items: News[]; unread: number }
+
 export interface RequestLists { toPay: MoneyRequest[]; asked: MoneyRequest[] }
 
 /** Whether sending ended with a payment that is held or ended, and not with a transfer. */
@@ -375,6 +389,9 @@ export const api = {
   payRequest: (id: number) => request<Transfer | HeldPayment>('POST', `/requests/${id}/pay`),
   declineRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/decline`),
   cancelRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/cancel`),
+  notifications: () => request<NewsList>('GET', '/notifications'),
+  /** This one and all older ones. */
+  readNotifications: (upTo: number) => request<void>('POST', `/notifications/${upTo}/read`),
   planned: () => request<{ items: PlannedPayment[] }>('GET', '/scheduled-payments').then(({ items }) => items),
   plan: (toEmail: string, amount: number, note: string, repeats: Repeats, firstOn: string) =>
     request<PlannedPayment>('POST', '/scheduled-payments', { toEmail, amount, note: note || null, repeats, firstOn }),

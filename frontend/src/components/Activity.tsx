@@ -29,7 +29,7 @@ export function announce(t: Transfer, alreadyKnown: boolean, balance: number) {
   return sent ? tr('Sent {amount} to {counterparty}', { amount, counterparty: t.counterparty ?? '' }) : tr('Added {amount}', { amount });
 }
 
-const time = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', hour12: true });
+export const time = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', hour12: true });
 const day = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
 function dayName(iso: string) {
@@ -41,15 +41,20 @@ function dayName(iso: string) {
   return date.toDateString() === yesterday.toDateString() ? tr('Yesterday') : day.format(date);
 }
 
+/** Puts what comes newest first under the days it happened on. */
+export function byDay<T extends { createdAt: string }>(all: T[]) {
+  const days: { name: string; items: T[] }[] = [];
+  for (const item of all) {
+    const name = dayName(item.createdAt);
+    if (days.at(-1)?.name !== name) days.push({ name, items: [] });
+    days.at(-1)!.items.push(item);
+  }
+  return days;
+}
+
 /** `dayLevel` is the heading level of a day: one below the title above the list. */
 export function Activity({ transfers, dayLevel: Day = 'h3' }: { transfers: Transfer[]; dayLevel?: 'h2' | 'h3' }) {
-  const days: { name: string; items: Transfer[] }[] = [];
-  for (const transfer of transfers) {
-    const name = dayName(transfer.createdAt);
-    if (days.at(-1)?.name !== name) days.push({ name, items: [] });
-    days.at(-1)!.items.push(transfer);
-  }
-  return days.map(({ name, items }) => (
+  return byDay(transfers).map(({ name, items }) => (
     <section key={name} className="day">
       <Day>{name}</Day>
       <ul>

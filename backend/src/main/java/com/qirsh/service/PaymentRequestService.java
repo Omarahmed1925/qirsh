@@ -16,6 +16,7 @@ import com.qirsh.dto.PaymentRequestResponse;
 import com.qirsh.exception.ApiException;
 import com.qirsh.model.HeldStatus;
 import com.qirsh.model.HeldTransfer;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.PaymentRequest;
 import com.qirsh.model.RequestStatus;
 import com.qirsh.repository.HeldTransferRepository;
@@ -47,15 +48,18 @@ public class PaymentRequestService {
     private final TransferRepository transfers;
     private final WalletRepository wallets;
     private final Notices notices;
+    private final NotificationService notifications;
 
     PaymentRequestService(PaymentRequestRepository requests, HeldTransferService payments,
-            HeldTransferRepository heldTransfers, TransferRepository transfers, WalletRepository wallets, Notices notices) {
+            HeldTransferRepository heldTransfers, TransferRepository transfers, WalletRepository wallets, Notices notices,
+            NotificationService notifications) {
         this.requests = requests;
         this.payments = payments;
         this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.wallets = wallets;
         this.notices = notices;
+        this.notifications = notifications;
     }
 
     /** The same request again is the one that is already open, because the answer to the first may have been lost. */
@@ -90,6 +94,7 @@ public class PaymentRequestService {
 
                 To pay or decline, log in and open Requests. Only pay people you know.
                 """.formatted(wallets.findEmailById(requesterId), Money.format(amount)));
+        notifications.add(payerId, NotificationKind.REQUESTED, requesterId, amount);
         return shownToRequester(request);
     }
 
@@ -146,7 +151,9 @@ public class PaymentRequestService {
         if (request.getPayerWalletId() != payerId) {
             throw notFound();
         }
-        end(request, RequestStatus.DECLINED);
+        if (end(request, RequestStatus.DECLINED)) {
+            notifications.add(request.getRequesterWalletId(), NotificationKind.REQUEST_DECLINED, payerId, request.getAmount());
+        }
         return shown(request, request.getRequesterWalletId());
     }
 
@@ -171,16 +178,17 @@ public class PaymentRequestService {
         return shown(requests.findAsked(walletId, openedAfter(), endedAfter(), Limit.of(MOST_LISTED)));
     }
 
-    /** Ending it twice in the same way is fine: the answer to the first may have been lost. */
-    private void end(PaymentRequest request, RequestStatus how) {
+    /** Ending it twice in the same way is fine: the answer to the first may have been lost. False if it had already ended so. */
+    private boolean end(PaymentRequest request, RequestStatus how) {
         if (request.getStatus() == how) {
-            return;
+            return false;
         }
         if (waitingFor(request) != null) {
             throw ApiException.conflict("BEING_CHECKED", "This request was paid, and the payment waits for a check.");
         }
         requireOpen(request);
         request.end(how);
+        return true;
     }
 
     private static void requireOpen(PaymentRequest request) {

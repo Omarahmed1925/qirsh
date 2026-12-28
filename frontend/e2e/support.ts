@@ -65,6 +65,10 @@ export async function sendMoney(from: Person, to: Person, pounds: number): Promi
   return id;
 }
 
+/** Asks through the API. */
+export const askFor = (from: Person, payer: Person, pounds: number) =>
+  post('/requests', { fromEmail: payer.email, amount: pounds * 100 }, { Authorization: `Bearer ${from.token}` });
+
 /** The only way to become an admin, or to stop being one. It ends the login, so the person's `token` no longer works. */
 export const setRole = (person: Person, role: 'ADMIN' | 'USER') =>
   sql(`update users set role = '${role}' where email = '${person.email}'`);

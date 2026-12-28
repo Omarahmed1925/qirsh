@@ -38,6 +38,7 @@ const coveredHeader = (page: Page) => page.evaluate(async () => {
     for (const part of document.querySelectorAll('.side > header, .side > header *')) {
       if (inPage && part.closest('nav')) continue;
       const box = part.getBoundingClientRect();
+      if (!box.height) continue; // hidden on a phone, such as the theme button's words
       if (message.top < box.bottom && message.bottom > box.top) found.add(`${part.textContent} at ${y}`);
     }
   }

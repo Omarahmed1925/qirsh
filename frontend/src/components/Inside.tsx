@@ -2,14 +2,16 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { HeldPayment } from '../api';
 import { useGlide } from '../motion';
 import type { PayLink } from '../payLink';
+import { useNotifications } from '../useNotifications';
 import { useWallet, type Outcome } from '../useWallet';
 import { ActivityPage } from './ActivityPage';
 import { Admin } from './Admin';
 import { announceHeld } from './HeldPayments';
 import { Home } from './Home';
 import { Jars } from './Jars';
+import { Notifications, tell } from './Notifications';
 import { Requests } from './Requests';
-import { Button, LanguageButton, ThemeButton, Toast, type ToastMessage } from './ui';
+import { BellIcon, Button, LanguageButton, ThemeButton, Toast, type ToastMessage } from './ui';
 import { t } from '../i18n';
 
 const icon = (path: string) => (
@@ -26,17 +28,20 @@ const PAGES = {
   jars: { name: t('Jars'), icon: icon('M6 2.5h8V6H6zM6 6C4.5 7 4 8 4 9.5V16a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 16V9.5C16 8 15.5 7 14 6M4 11.5h12') },
   admin: { name: t('Admin'), icon: icon('M10 2.5 16.5 5v4.5c0 4-2.7 6.8-6.5 8-3.8-1.2-6.5-4-6.5-8V5L10 2.5Z') },
 };
-export type PageName = keyof typeof PAGES;
+/** Reached from the top of the page, and not from the navigation. */
+type OtherPage = 'notifications';
+export type PageName = keyof typeof PAGES | OtherPage;
 
 /** The page an address stands for. An unknown one is the wallet, and so is "#admin" for someone who isn't one. */
 export function pageOf(hash: string, isAdmin: boolean): PageName {
   const name = hash.slice(1);
+  if (name === 'notifications') return name;
   if (!Object.hasOwn(PAGES, name) || (name === 'admin' && !isAdmin)) return 'wallet';
   return name as PageName;
 }
 
 /** Everything after the login: the navigation and the page that is open. */
-export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast, say, closeToast, onMoved, onLeave }: {
+export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast, say, closeToast, onMoved, onReceived, onLeave }: {
   person: { email: string; isAdmin: boolean };
   payLink: PayLink | null;
   onLinkUsed: () => void;
@@ -46,12 +51,21 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
   coin: ReactNode;
   toast: ToastMessage | null;
   /** Shows a message. One that stays is something the person may need to act on. */
-  say: (text: string, how?: { stays?: boolean; failed?: boolean }) => void;
+  say: (text: string, how?: { stays?: boolean; failed?: boolean; news?: boolean }) => void;
   closeToast: () => void;
   onMoved: (outcome: Exclude<Outcome, { held: HeldPayment }>) => void;
+  /** Money arrived from someone. */
+  onReceived: () => void;
   onLeave: () => void;
 }) {
   const state = useWallet();
+  const news = useNotifications(page === 'notifications', (fresh) => {
+    void state.load();
+    if (fresh.some((n) => n.kind === 'RECEIVED')) onReceived();
+    // A message that stays is one the person may still have to act on. The bell has the news all the same.
+    if (page === 'notifications' || toast?.stays) return;
+    say(fresh.length === 1 ? tell(fresh[0]!) : t('{count} new notifications', { count: fresh.length }), { news: true });
+  });
   const main = useRef<HTMLElement>(null);
   useGlide(main);
   const message = <Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />;
@@ -72,15 +86,23 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
     last.current = page;
   }, [page]);
 
-  const pages = (Object.keys(PAGES) as PageName[]).filter((name) => name !== 'admin' || person.isAdmin);
+  const pages = (Object.keys(PAGES) as (keyof typeof PAGES)[]).filter((name) => name !== 'admin' || person.isAdmin);
   return (
     <div className="app inside">
       <div className="side">
         <header>
-          <span className="wordmark">{t('Qirsh')}</span>
+          <div className="top">
+            <span className="wordmark">{t('Qirsh')}</span>
+            <a className="bell" href="#notifications" aria-label={news.unread ? t('Notifications, {count} new', { count: news.unread }) : t('Notifications')}
+              aria-current={page === 'notifications' ? 'page' : undefined}>
+              {/* A new key, so it rings again. */}
+              <i key={news.unread}><BellIcon /></i>
+              {news.unread > 0 && <span className="count" aria-hidden="true">{news.unread > 99 ? '99+' : news.unread}</span>}
+            </a>
+          </div>
           <nav aria-label={t('Pages')}>
             {/* Glides to the page that is open. */}
-            <i className="here" style={{ '--at': pages.indexOf(page) } as CSSProperties} />
+            {page !== 'notifications' && <i className="here" style={{ '--at': pages.indexOf(page) } as CSSProperties} />}
             {pages.map((name) => (
               <a key={name} href={name === 'wallet' ? '#' : `#${name}`} aria-current={name === page ? 'page' : undefined}>
                 {PAGES[name].icon}<span>{PAGES[name].name}</span>
@@ -101,6 +123,7 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
             {page === 'activity' && <ActivityPage state={state} message={message} />}
             {page === 'requests' && <Requests you={person.email} state={state} message={message} say={onDone} onOutcome={onOutcome} />}
             {page === 'jars' && <Jars state={state} message={message} say={onDone} />}
+            {page === 'notifications' && <Notifications list={news} message={message} />}
             {page === 'admin' && <Admin message={message} onDone={onDone} onFailed={onFailed} />}
           </main>
           <Toast message={toast?.stays ? null : toast} onDone={closeToast} />

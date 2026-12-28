@@ -86,7 +86,8 @@ export function App() {
           history.replaceState(null, '', location.pathname + location.search);
           setHash('');
         }} page={pageOf(hash, person.isAdmin)} entered={entered} coin={coin} toast={toast} closeToast={closeToast}
-        say={(text, { stays = false, failed = false } = {}) => setToast({ id: nextId(), text, stays, failed })}
+        say={(text, { stays = false, failed = false, news = false } = {}) => setToast({ id: nextId(), text, stays, failed, news })}
+        onReceived={() => setEvent({ id: nextId(), type: 'top-up' })}
         onLeave={() => leave(null)}
         onMoved={({ transfer, alreadyKnown, balance }) => {
           const id = nextId();

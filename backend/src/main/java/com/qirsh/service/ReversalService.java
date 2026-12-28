@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.qirsh.dto.AdminTransferResponse;
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.Transfer;
 import com.qirsh.model.User;
 import com.qirsh.model.Wallet;
@@ -40,15 +41,17 @@ public class ReversalService {
     private final JarRepository jars;
     private final UserRepository users;
     private final Notices notices;
+    private final NotificationService notifications;
 
     ReversalService(TransferService service, TransferRepository transfers, WalletRepository wallets,
-            JarRepository jars, UserRepository users, Notices notices) {
+            JarRepository jars, UserRepository users, Notices notices, NotificationService notifications) {
         this.service = service;
         this.transfers = transfers;
         this.wallets = wallets;
         this.jars = jars;
         this.users = users;
         this.notices = notices;
+        this.notifications = notifications;
     }
 
     /** Moves the full amount back. It is one transaction: the money moves, the link and the reason are stored and both people get an email, or none of these. */
@@ -95,6 +98,11 @@ public class ReversalService {
         User admin = users.findById(adminId).orElseThrow();
         reversal.markAsReversalOf(first, admin, reason);
         tellBoth(first, reason);
+        boolean fromSomeone = first.getFrom().getUser() != null;
+        notifications.add(receiver, NotificationKind.TAKEN_BACK, fromSomeone ? sender : null, first.getAmount());
+        if (fromSomeone) {
+            notifications.add(sender, NotificationKind.CAME_BACK, receiver, first.getAmount());
+        }
         return new AdminTransferResponse(reversal.getId(), emailOf(first.getTo().getUser()),
                 emailOf(first.getFrom().getUser()), reversal.getAmount(), reversal.getCreatedAt(),
                 transferId, admin.getEmail(), reason, null, false);

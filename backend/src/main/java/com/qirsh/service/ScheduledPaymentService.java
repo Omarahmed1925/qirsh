@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.qirsh.dto.ScheduledPaymentResponse;
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.Repeats;
 import com.qirsh.model.ScheduledPayment;
 import com.qirsh.repository.ScheduledPaymentRepository;
@@ -48,14 +49,16 @@ public class ScheduledPaymentService {
     private final WalletRepository wallets;
     private final Notices notices;
     private final TransactionTemplate transaction;
+    private final NotificationService notifications;
 
     ScheduledPaymentService(ScheduledPaymentRepository planned, HeldTransferService payments, WalletRepository wallets,
-            Notices notices, TransactionTemplate transaction) {
+            Notices notices, TransactionTemplate transaction, NotificationService notifications) {
         this.planned = planned;
         this.payments = payments;
         this.wallets = wallets;
         this.notices = notices;
         this.transaction = transaction;
+        this.notifications = notifications;
     }
 
     /** The same plan again is the one there is, because the answer to the first may have been lost. */
@@ -163,6 +166,7 @@ public class ScheduledPaymentService {
                 tell(payment, sent.transfer() != null ? "Your planned payment was sent" : "Your planned payment waits for a check",
                         sent.transfer() != null ? "We sent %s, as you planned."
                                 : "%s, which you planned, is unusual for you, so someone checks it first. It hasn't left your wallet.");
+                notifyOwner(payment, sent.transfer() != null ? NotificationKind.PLANNED_SENT : NotificationKind.PLANNED_HELD);
             });
         } catch (ApiException refusal) {
             if (refusal.getStatus() == HttpStatus.TOO_MANY_REQUESTS) {
@@ -177,8 +181,13 @@ public class ScheduledPaymentService {
                 payment.moveOn(today);
                 tell(payment, "Your planned payment wasn't sent", "We couldn't send %s, which you planned. "
                         + refusal.getMessage().replace("%", "%%") + "\n\nNo money moved. You can still send it yourself.");
+                notifyOwner(payment, NotificationKind.PLANNED_MISSED);
             });
         }
+    }
+
+    private void notifyOwner(ScheduledPayment payment, NotificationKind kind) {
+        notifications.add(payment.getFromWalletId(), kind, payment.getToWalletId(), payment.getAmount());
     }
 
     /** Without the note, as in every email: it could hold anything. */

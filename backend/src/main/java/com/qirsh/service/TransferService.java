@@ -7,8 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.qirsh.exception.ApiException;
 import com.qirsh.model.LedgerEntry;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.Transfer;
 import com.qirsh.model.Wallet;
+import com.qirsh.model.WalletType;
 import com.qirsh.repository.LedgerEntryRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
@@ -24,13 +26,15 @@ public class TransferService {
     private final TransferRepository transfers;
     private final LedgerEntryRepository ledger;
     private final Outbox outbox;
+    private final NotificationService notifications;
 
     TransferService(WalletRepository wallets, TransferRepository transfers, LedgerEntryRepository ledger,
-            Outbox outbox) {
+            Outbox outbox, NotificationService notifications) {
         this.wallets = wallets;
         this.transfers = transfers;
         this.ledger = ledger;
         this.outbox = outbox;
+        this.notifications = notifications;
     }
 
     /**
@@ -82,6 +86,10 @@ public class TransferService {
         ledger.save(LedgerEntry.debit(transfer));
         ledger.save(LedgerEntry.credit(transfer));
         outbox.transferCompleted(transfer);
+        // Not for money that is given back, which has words of its own, or that stays with the same person.
+        if (!ignoreFreeze && from.getType() == WalletType.USER && to.getType() == WalletType.USER) {
+            notifications.add(toId, NotificationKind.RECEIVED, fromId, amount);
+        }
 
         // 5. Update the balances. Hibernate writes them at commit, and only then are the locks released.
         from.debit(amount);

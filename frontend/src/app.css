@@ -90,7 +90,16 @@ svg { direction: ltr; }
   position: sticky; top: 0; align-self: start; flex-flow: column nowrap; align-items: stretch; justify-content: flex-start; gap: var(--s1);
   height: 100dvh; margin: 0; padding: var(--s6) var(--s3); overflow-y: auto; border-inline-end: 1px solid var(--line);
 }
-.inside .wordmark { flex: none; padding: 0 var(--s3) var(--s6); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding-inline-start: var(--s3); padding-block-end: var(--s4); }
+.inside .wordmark { flex: none; }
+.bell { position: relative; display: grid; place-items: center; min-width: var(--target); min-height: var(--target); border-radius: 50%; color: var(--ink-2); transition: background var(--fast), color var(--fast); }
+.bell:hover, .bell[aria-current] { background: var(--raised); color: var(--ink); }
+.bell[aria-current] { color: var(--primary); box-shadow: inset 0 0 0 1px var(--line); }
+.bell > i { display: grid; transform-origin: 50% 10%; }
+.bell .icon { width: 1.5em; height: 1.5em; }
+.bell:has(.count) > i { animation: ring var(--slow) var(--ease); }
+.bell .count { position: absolute; top: 0; inset-inline: auto 0; margin: 0; font-size: 0.75rem; }
+@keyframes ring { 20% { rotate: 16deg; } 45% { rotate: -12deg; } 70% { rotate: 6deg; } }
 .inside .account { order: 0; flex: none; margin-top: auto; padding: var(--s6) var(--s3) var(--s1); font-size: var(--text-s); }
 .inside .side > header > .button { justify-content: flex-start; }
 nav { display: grid; gap: var(--s1); }
@@ -491,6 +500,12 @@ nav a { position: relative; }
 .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
 .actions > [role='status']:not(:has(*)), .actions > .toast-in-page:not(:has(*)) { display: none; }
 .titled > .day { margin-top: var(--s4); }
+.news h1 { font-size: min(var(--text-xl), 11vw); }
+.news .day .who { flex-basis: 100%; }
+.news .day time { flex: 1 0 auto; align-self: center; }
+.news .day .link { color: var(--ink); }
+.fresh .who { font-weight: 660; }
+.fresh .face::after { content: ''; position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 28%; height: 28%; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--raised); }
 .titled.requests > .held { margin-top: var(--s6); }
 
 /* ---------- arriving ---------- */
@@ -547,7 +562,11 @@ li:nth-child(n + 5) { animation-delay: calc(var(--slow) / 4.5); }
   /* It doesn't grow with large text, because its own text doesn't either, and the page needs the room. */
   .inside .side { --bar: min(calc(var(--s4) + 2 * var(--s6)), 72px); display: flex; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom)); }
   .inside .side > header { position: static; align-self: stretch; flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 0; width: auto; height: auto; padding: var(--s2) var(--s4); overflow: visible; border: 0; margin: 0; }
-  .inside .wordmark { flex: 1; padding: 0; }
+  /* The bell lies in a row with the buttons, and stays narrow at large text, so the header doesn't get a third row. */
+  .top { display: contents; }
+  .inside .wordmark { flex: 1; }
+  .bell { min-width: min(var(--target), 76px); }
+  .inside .words { display: none; }
   .inside .account { order: 1; flex: 1 0 100%; margin: 0; padding: 0; }
   nav { position: fixed; inset: auto 0 0; z-index: 2; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--page); }
   /* Its text stays small, as in a phone's own apps, so every page fits in the bar. */

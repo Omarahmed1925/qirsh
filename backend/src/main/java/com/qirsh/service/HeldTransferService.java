@@ -19,6 +19,7 @@ import com.qirsh.exception.ApiException;
 import com.qirsh.model.HeldStatus;
 import com.qirsh.model.HeldTransfer;
 import com.qirsh.model.HoldReason;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.Transfer;
 import com.qirsh.model.Wallet;
 import com.qirsh.repository.HeldTransferRepository;
@@ -52,15 +53,18 @@ public class HeldTransferService {
     private final WalletRepository wallets;
     private final PaymentRequestRepository requests;
     private final ReviewLimits limits;
+    private final NotificationService notifications;
 
     HeldTransferService(TransferService service, HeldTransferRepository heldTransfers, TransferRepository transfers,
-            WalletRepository wallets, PaymentRequestRepository requests, ReviewLimits limits) {
+            WalletRepository wallets, PaymentRequestRepository requests, ReviewLimits limits,
+            NotificationService notifications) {
         this.service = service;
         this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.wallets = wallets;
         this.requests = requests;
         this.limits = limits;
+        this.notifications = notifications;
     }
 
     /** Moves the money, or holds the payment if it is unusual. The same key again gives what became of the first one. */
@@ -154,13 +158,16 @@ public class HeldTransferService {
         }
         held.release(transfer, adminId);
         request.ifPresent(r -> r.paidWith(transfer));
+        notifications.add(held.getFromWalletId(), NotificationKind.HELD_RELEASED, held.getToWalletId(), held.getAmount());
         return heldTransfers.getForAdmin(heldId);
     }
 
     /** Moves nothing, so it needs no wallet and works while one is frozen. */
     @Transactional
     public AdminHeldTransferResponse decline(long heldId, long adminId) {
-        lockUndecided(heldId, adminId).decline(adminId);
+        HeldTransfer held = lockUndecided(heldId, adminId);
+        held.decline(adminId);
+        notifications.add(held.getFromWalletId(), NotificationKind.HELD_DECLINED, held.getToWalletId(), held.getAmount());
         return heldTransfers.getForAdmin(heldId);
     }
 

@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.qirsh.dto.AdminWalletResponse;
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.NotificationKind;
 import com.qirsh.model.Role;
 import com.qirsh.model.User;
 import com.qirsh.model.Wallet;
@@ -33,13 +34,15 @@ public class WalletFreezeService {
     private final WalletStatusChangeRepository changes;
     private final UserRepository users;
     private final Notices notices;
+    private final NotificationService notifications;
 
     WalletFreezeService(WalletRepository wallets, WalletStatusChangeRepository changes, UserRepository users,
-            Notices notices) {
+            Notices notices, NotificationService notifications) {
         this.wallets = wallets;
         this.changes = changes;
         this.users = users;
         this.notices = notices;
+        this.notifications = notifications;
     }
 
     /** Repeatable read, so the status and the history are from the same moment. */
@@ -81,6 +84,7 @@ public class WalletFreezeService {
         wallet.changeStatus(status);
         changes.save(new WalletStatusChange(wallet, reason, users.getReferenceById(adminId)));
         tellOwner(wallet);
+        notifications.add(walletId, status == WalletStatus.FROZEN ? NotificationKind.FROZEN : NotificationKind.UNFROZEN, null, null);
         return withHistory(wallet);
     }
 

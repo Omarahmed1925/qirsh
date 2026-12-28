@@ -10,6 +10,7 @@ export function Button({ kind = 'primary', busy = false, busyLabel, children, re
   children: ReactNode;
   ref?: Ref<HTMLButtonElement>;
   onClick?: () => void;
+  'aria-label'?: string;
   type?: 'button' | 'submit';
   disabled?: boolean;
 }) {
@@ -116,6 +117,12 @@ export const AlertIcon = () => (
   </svg>
 );
 
+export const BellIcon = () => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M4.5 14c1-1.2 1.2-2.6 1.2-5a4.3 4.3 0 0 1 8.6 0c0 2.4.2 3.8 1.2 5h-11Zm3.7 2.6c.9 1.1 2.7 1.1 3.6 0M10 4.6V3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 export const DoneIcon = () => (
   <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
     <path d="m4 10.5 4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -134,9 +141,10 @@ export const breakable = (text: string) => text.split(/(\S+@\S+)/).map((part, i)
 
 /**
  * `stays` is for a message the person may need to act on: it waits until it's dismissed or replaced. `failed` means that
- * something didn't happen, or not yet: its icon is the warning triangle, because a tick would say it's done.
+ * something didn't happen, or not yet: its icon is the warning triangle, because a tick would say it's done. `news` is about
+ * something that someone else did.
  */
-export interface ToastMessage { id: number; text: string; stays: boolean; failed?: boolean }
+export interface ToastMessage { id: number; text: string; stays: boolean; failed?: boolean; news?: boolean }
 
 /**
  * One message at a time. A new one replaces the last. The region is always there, so it gets announced. A message that
@@ -178,7 +186,7 @@ export function Toast({ message, inPage = false, onDone }: {
     <div className={inPage ? 'toast-in-page' : 'toast-region'} role="status" ref={region}>
       {message && (
         <div className="toast" key={message.id}>
-          <p>{message.failed ? <AlertIcon /> : <DoneIcon />}<span>{breakable(message.text)}</span></p>
+          <p>{message.failed ? <AlertIcon /> : message.news ? <BellIcon /> : <DoneIcon />}<span>{breakable(message.text)}</span></p>
           {/* Pressing the mouse here leaves the focus where it was. */}
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label={t('Dismiss')}>
             <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
@@ -194,18 +202,26 @@ export const LanguageButton = () => (
   <Button kind="quiet" onClick={changeLanguage}><span lang={isArabic ? 'en' : 'ar'}>{isArabic ? 'English' : 'العربية'}</span></Button>
 );
 
+const MOON = 'M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3Z';
+const SUN = 'M10 6.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6ZM10 2v1.6M10 16.4V18M2 10h1.6M16.4 10H18M4.3 4.3l1.2 1.2M14.5 14.5l1.2 1.2M15.7 4.3l-1.2 1.2M5.5 14.5l-1.2 1.2';
+
 export function ThemeButton() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme);
   const next = theme === 'dark' ? 'light' : 'dark';
+  const name = next === 'dark' ? t('Dark theme') : t('Light theme');
   return (
-    <Button kind="quiet" onClick={() => {
+    <Button kind="quiet" aria-label={name} onClick={() => {
       localStorage.setItem('theme', next);
       openOut(document.activeElement, () => {
         document.documentElement.dataset.theme = next;
         flushSync(() => setTheme(next));
       });
     }}>
-      {next === 'dark' ? t('Dark theme') : t('Light theme')}
+      <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+        <path d={next === 'dark' ? MOON : SUN} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {/* Only the icon in the narrow header of a phone. */}
+      <span className="words">{name}</span>
     </Button>
   );
 }
