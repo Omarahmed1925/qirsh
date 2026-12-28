@@ -14,6 +14,7 @@ public record TransferResponse(
         Kind kind,
         @Schema(description = "The other person's email. Null for a top-up.", nullable = true) String counterparty,
         @Schema(description = "Whole piasters, always positive", example = "15000") long amount,
+        @Schema(description = "What the sender wrote. Null if nothing.", nullable = true) String note,
         String currency,
         TransferStatus status,
         Instant createdAt,
@@ -32,6 +33,6 @@ public record TransferResponse(
 
     public static TransferResponse of(Transfer transfer, Kind kind, String counterparty) {
         return new TransferResponse(transfer.getId(), kind, counterparty, transfer.getAmount(),
-                "EGP", transfer.getStatus(), transfer.getCreatedAt(), transfer.getReversesTransferId());
+                transfer.getNote(), "EGP", transfer.getStatus(), transfer.getCreatedAt(), transfer.getReversesTransferId());
     }
 }

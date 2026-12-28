@@ -1,8 +1,12 @@
 package com.qirsh.controller;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.validator.constraints.CodePointLength;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.qirsh.dto.HeldTransferResponse;
+import com.qirsh.dto.ReasonRequest;
 import com.qirsh.dto.TransferResponse;
 import com.qirsh.dto.TransferResponse.Kind;
 import com.qirsh.exception.ApiException;
@@ -39,6 +44,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
 /** The wallet always comes from the login token, never from the request. */
@@ -53,7 +59,14 @@ public class TransferController {
             @Schema(description = "Whole piasters", example = "15000")
             @NotNull(message = "Enter an amount.")
             @Positive(message = "The amount must be more than zero.")
-            @Max(value = MAX_AMOUNT, message = "You can move at most 1,000,000 EGP at a time.") Long amount) {
+            @Max(value = MAX_AMOUNT, message = "You can move at most 1,000,000 EGP at a time.") Long amount,
+            @Schema(description = "Both people see it. Admins don't.", example = "Rent for December", nullable = true)
+            @Pattern(regexp = ReasonRequest.NO_CONTROL_CHARACTERS, message = "Use plain text, without tabs or line breaks.")
+            @CodePointLength(max = 140, message = "Use at most 140 characters.") String note) {
+
+        TransferRequest {
+            note = note == null || note.isBlank() ? null : note.strip();
+        }
     }
 
     record TopUpRequest(
@@ -64,6 +77,9 @@ public class TransferController {
     }
 
     record TransferPage(List<TransferResponse> items, int page, long totalItems, boolean hasMore) {
+    }
+
+    record People(List<String> emails) {
     }
 
     record HeldTransferList(List<HeldTransferResponse> items, boolean hasMore) {
@@ -98,7 +114,7 @@ public class TransferController {
         String toEmail = AuthService.normalize(request.toEmail());
         long to = wallets.findIdByUserEmail(toEmail).orElseThrow(
                 () -> ApiException.notFound("RECIPIENT_NOT_FOUND", "Nobody has an account with this email."));
-        var sent = heldTransfers.send(walletOf(login), to, request.amount(), idempotencyKey);
+        var sent = heldTransfers.send(walletOf(login), to, request.amount(), idempotencyKey, request.note());
         if (sent.transfer() != null) {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(TransferResponse.of(sent.transfer(), Kind.SENT, toEmail));
@@ -129,6 +145,14 @@ public class TransferController {
         var found = transfers.findForWallet(walletId, PageRequest.of(page, size));
         return new TransferPage(found.map(t -> TransferResponse.of(t, walletId)).getContent(),
                 page, found.getTotalElements(), found.hasNext());
+    }
+
+    @GetMapping("/transfers/people")
+    @Operation(summary = "The emails of the people you pay often",
+            description = "At most 3 that you paid at least twice in the last 90 days, most often first. Payments that were "
+                    + "reversed don't count.")
+    People people(@AuthenticationPrincipal Jwt login) {
+        return new People(transfers.findPaidOften(walletOf(login), Instant.now().minus(Duration.ofDays(90)), Limit.of(3)));
     }
 
     @GetMapping("/transfers/held")

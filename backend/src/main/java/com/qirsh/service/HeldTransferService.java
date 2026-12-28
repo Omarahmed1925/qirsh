@@ -62,7 +62,7 @@ public class HeldTransferService {
 
     /** Moves the money, or holds the payment if it is unusual. The same key again gives what became of the first one. */
     @Transactional
-    public Sent send(long fromId, long toId, long amount, UUID idempotencyKey) {
+    public Sent send(long fromId, long toId, long amount, UUID idempotencyKey, String note) {
         if (amount <= 0 || fromId == toId) {
             return moved(service.transfer(fromId, toId, amount, idempotencyKey)); // refuses it
         }
@@ -94,10 +94,10 @@ public class HeldTransferService {
                             + " payments waiting for a check. Try again when one has been decided.");
                 }
                 return new Sent(null, heldTransfers.save(
-                        new HeldTransfer(fromId, toId, amount, idempotencyKey, reasons)));
+                        new HeldTransfer(fromId, toId, amount, idempotencyKey, note, reasons)));
             }
         }
-        return moved(service.transfer(fromId, toId, amount, idempotencyKey));
+        return moved(service.transfer(fromId, toId, amount, idempotencyKey, note, false));
     }
 
     /**
@@ -143,7 +143,7 @@ public class HeldTransferService {
         try {
             // A random key: the sender chose the held payment's key, and could have used it for a top-up since.
             transfer = service.transfer(held.getFromWalletId(), held.getToWalletId(), held.getAmount(),
-                    UUID.randomUUID());
+                    UUID.randomUUID(), held.getNote(), false);
         } catch (ApiException e) {
             throw forAdmin(e, heldId);
         }

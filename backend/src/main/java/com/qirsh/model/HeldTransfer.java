@@ -34,6 +34,10 @@ public class HeldTransfer {
     @Column(updatable = false)
     private long amount;
 
+    /** What the sender wrote, or null. */
+    @Column(updatable = false)
+    private String note;
+
     @Column(name = "idempotency_key", updatable = false)
     private UUID idempotencyKey;
 
@@ -62,11 +66,13 @@ public class HeldTransfer {
     protected HeldTransfer() {
     }
 
-    public HeldTransfer(long fromWalletId, long toWalletId, long amount, UUID idempotencyKey, Set<HoldReason> reasons) {
+    public HeldTransfer(long fromWalletId, long toWalletId, long amount, UUID idempotencyKey, String note,
+            Set<HoldReason> reasons) {
         this.fromWalletId = fromWalletId;
         this.toWalletId = toWalletId;
         this.amount = amount;
         this.idempotencyKey = idempotencyKey;
+        this.note = note;
         this.newRecipient = reasons.contains(HoldReason.NEW_RECIPIENT);
         this.dailyTotal = reasons.contains(HoldReason.DAILY_TOTAL);
     }
@@ -105,6 +111,10 @@ public class HeldTransfer {
 
     public long getToWalletId() {
         return toWalletId;
+    }
+
+    public String getNote() {
+        return note;
     }
 
     public long getAmount() {

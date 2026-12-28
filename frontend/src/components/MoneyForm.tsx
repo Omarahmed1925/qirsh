@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiError, KEY_REUSED, api, isUnconfirmed, type HeldPayment, type Transfer } from '../api';
 import { amountProblem, formatAmount, parseAmount, refusedForBalance } from '../money';
-import { AlertIcon, Button, Field } from './ui';
+import { AlertIcon, Button, Field, breakable } from './ui';
 
-interface Errors { to?: string; amount?: string; form?: string }
+interface Errors { to?: string; amount?: string; note?: string; form?: string }
+
+/** As many as the server takes. An emoji is one. */
+const LONGEST_NOTE = 140;
 
 const ABOUT_THE_RECIPIENT = ['RECIPIENT_NOT_FOUND', 'SAME_WALLET', 'RECIPIENT_UNAVAILABLE'];
 
-export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: {
+export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCancel }: {
   kind: 'send' | 'top-up';
   balance: number;
+  /** The emails of the people that are paid often. */
+  people: string[];
   /** The server's answer: the money moved, or an admin checks the payment first. */
   onDone: (outcome: Transfer | HeldPayment) => void;
   /** Loads the activity again, before the person is told to check it. */
@@ -19,6 +24,7 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
   const sending = kind === 'send';
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
   /** What the server said about the last try, until something is typed. */
   const [answer, setAnswer] = useState<Errors | null>(null);
   const [checked, setChecked] = useState(false);
@@ -28,6 +34,7 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
   const [busy, setBusy] = useState<string | null>(null);
   const toInput = useRef<HTMLInputElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
+  const noteInput = useRef<HTMLInputElement>(null);
   /** Counts changes to the text, so a submit can tell that the form is no longer the one that was submitted. */
   const edits = useRef(0);
   /** The balance on the page now. A submit still has the one from when it started. */
@@ -89,13 +96,16 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
     const amountError = amountProblem(amount, sending ? balance : undefined, isRepeat);
     const toError = !sending ? null : !person ? "Enter the email of the person you're paying."
       : /^\S+@\S+\.\S+$/.test(person) ? null : "This doesn't look like an email address.";
-    return { ...(toError && { to: toError }), ...(amountError && { amount: amountError }) };
+    const tooLong = [...note.trim()].length - LONGEST_NOTE;
+    const noteError = sending && tooLong > 0 && `Make the note shorter by ${tooLong}.`;
+    return { ...(toError && { to: toError }), ...(amountError && { amount: amountError }), ...(noteError && { note: noteError }) };
   };
   const errors = busy ? {} : answer ?? (checked ? check(unconfirmed) : {});
 
   const focusOn = (found: Errors) => {
     if (found.to) toInput.current?.focus();
     else if (found.amount) amountInput.current?.focus();
+    else if (found.note) noteInput.current?.focus();
   };
   const show = (found: Errors) => {
     setAnswer(found);
@@ -121,7 +131,7 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
     }
 
     try {
-      onDone(await (sending ? api.send(person, value!) : api.topUp(value!)));
+      onDone(await (sending ? api.send(person, value!, note.trim()) : api.topUp(value!)));
     } catch (error) {
       const { code, message, fields } = error as ApiError;
       const frozen = code === 'WALLET_FROZEN' || (!sending && code === 'RECIPIENT_UNAVAILABLE');
@@ -137,7 +147,7 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
       } else if (frozen && !sending) show({ form: "Your wallet is frozen, so you can't add money." });
       else if (ABOUT_THE_RECIPIENT.includes(code)) show({ to: message });
       else if (code === 'INSUFFICIENT_BALANCE') show({ amount: refusedForBalance(balanceNow.current) });
-      else if (fields?.toEmail || fields?.amount) show({ to: fields.toEmail, amount: fields.amount });
+      else if (fields?.toEmail || fields?.amount || fields?.note) show({ to: fields.toEmail, amount: fields.amount, note: fields.note });
       else show({ form: message });
     }
   }
@@ -162,11 +172,23 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
         <Field label="To" name="to" type="email" inputMode="email" autoComplete="off" ref={toInput} value={to}
           hint="Their email on Qirsh." error={errors.to} onValue={(v) => { setTo(v); edited(); }} />
       )}
+      {sending && people.length > 0 && (
+        <div className="people" role="group" aria-label="People you pay often">
+          {people.map((email) => (
+            <button key={email} type="button" aria-pressed={email === person}
+              onClick={() => { setTo(email); edited(); amountInput.current?.focus(); }}>{breakable(email)}</button>
+          ))}
+        </div>
+      )}
       <Field label="Amount" name="amount" inputMode="decimal" autoComplete="off" suffix="EGP" ref={amountInput}
         value={amount} error={errors.amount}
         hint={usable && !aboveBalance ? `You'll have ${formatAmount(sending ? balance - value : balance + value)} EGP.`
           : sending ? `You have ${formatAmount(balance)} EGP.` : 'This is play money. Nothing is charged.'}
         onValue={(v) => { setAmount(v); edited(); }} />
+      {sending && (
+        <Field label="Note" name="note" autoComplete="off" dir="auto" ref={noteInput} value={note} error={errors.note}
+          hint="Optional. They see it too." onValue={(v) => { setNote(v); edited(); }} />
+      )}
       <div role="alert">{errors.form && <p className="banner danger"><AlertIcon /> {errors.form}</p>}</div>
       <div className="row">
         <Button type="submit" busy={busy !== null} busyLabel={busy ?? undefined}>

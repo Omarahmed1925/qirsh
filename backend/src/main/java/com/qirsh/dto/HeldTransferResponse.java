@@ -14,15 +14,17 @@ public record HeldTransferResponse(
                 + "sent.") HeldStatus status,
         @Schema(description = "The receiver's email") String counterparty,
         @Schema(description = "Whole piasters, always positive", example = "600000") long amount,
+        @Schema(description = "What the sender wrote. Null if nothing.", nullable = true) String note,
         String currency,
         Instant createdAt) {
 
-    public HeldTransferResponse(long id, HeldStatus status, String counterparty, long amount, Instant createdAt) {
-        this(id, status, counterparty, amount, "EGP", createdAt);
+    public HeldTransferResponse(long id, HeldStatus status, String counterparty, long amount, String note,
+            Instant createdAt) {
+        this(id, status, counterparty, amount, note, "EGP", createdAt);
     }
 
     public static HeldTransferResponse of(HeldTransfer held, String counterparty) {
         return new HeldTransferResponse(held.getId(), held.getStatus(), counterparty, held.getAmount(),
-                held.getCreatedAt());
+                held.getNote(), held.getCreatedAt());
     }
 }

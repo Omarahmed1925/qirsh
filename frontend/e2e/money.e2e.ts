@@ -121,7 +121,7 @@ test.describe('paying again after the answer got lost moves the money once', () 
     for (let i = 1; i <= 13; i++) await addMoney(alice, i);
     await logOutAndIn(page, alice);
     await showsBalance(page, '161.00');
-    await expect(activity(page).locator('li')).toHaveCount(12);
+    await expect(activity(page).locator('li')).toHaveCount(6);
     await expect(activity(page)).not.toContainText('−30.00');
     await pay(page, 30, bob);
     await says(page, alreadySent(30));

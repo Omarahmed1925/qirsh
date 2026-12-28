@@ -14,7 +14,7 @@ export function Admin({ message, onDone, onFailed }: {
   onFailed: (message: string) => void;
 }) {
   return (
-    <div className="admin">
+    <div className="titled admin">
       <Heading>Admin</Heading>
       {message}
       <AdminHeldTransfers onDone={onDone} onFailed={onFailed} />

@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import {
   activity, addMoney, balanceOf, button, expect, fillIn, form, heading, inWallet, logIn, losing, openWallet, pay, quiet, reload,
-  says, sendMoney, setRole, showsBalance, storedKeys, submitButton, test, toast, type Person,
+  says, sendMoney, setRole, showsBalance, storedKeys, submitButton, test, toast, type Person, openPage,
 } from './support';
 import { sql } from './stack';
 
@@ -21,7 +21,7 @@ const opener = (page: Page, decision: 'Release' | 'Decline', pounds: string, fro
 
 async function openAdminPage(page: Page, admin: Person) {
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await expect(heading(page, 'Admin')).toBeVisible();
 }
 
@@ -231,7 +231,7 @@ test('an answer that comes after the admin left the page is still heard', async 
   await opener(page, 'Release', '6,000.00', alice, bob).click();
   await button(page, 'Release 6,000.00 EGP').click();
   await expect(button(page, 'Releasing')).toBeVisible();
-  await button(page, 'Your wallet').click();
+  await openPage(page, 'Wallet');
   await inWallet(page);
   answer();
   await expect(toast(page)).toHaveText(
@@ -246,7 +246,7 @@ test('a long list: none is skipped after a decision, and what fails can be tried
     from held_transfers, generate_series(1, 24) n order by n`);
   await openWallet(page, admin);
   await page.route(LIST, (route) => route.abort());
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await says(page, "The held payments didn't load.");
   await page.unroute(LIST);
   await waiting(page).getByRole('button', { name: 'Try again' }).focus();

@@ -1,7 +1,7 @@
 /** The statement form with only the keyboard, and in every size. */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { fitsEverywhere, setLook } from './looks';
-import { addMoney, button, expect, openWallet, quiet, says, test } from './support';
+import { addMoney, button, expect, openActivity, quiet, says, test } from './support';
 
 const TOO_LONG = 'This month has more than 10,000 transfers, which is too many for one file.';
 const FILE = /\/api\/statements\/.+/;
@@ -27,7 +27,7 @@ const textLeft = (element: Element) => {
 
 test('with only the keyboard', async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await button(page, 'Download statement').focus();
   await page.keyboard.press('Enter');
   await expect(month(page)).toBeFocused();
@@ -53,7 +53,7 @@ test('with only the keyboard', async ({ page, alice }) => {
 
 test('"Month" shows that it has the focus', async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await button(page, 'Download statement').click();
   await expect(month(page)).toBeFocused();
   // The browser's own dropdown is unseen, so a ring on it wouldn't show. It has to be on the box around it.
@@ -69,30 +69,37 @@ test('"Month" shows that it has the focus', async ({ page, alice }) => {
 
 test('what came of a download scrolls into view', async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
-  await page.setViewportSize({ width: 390, height: 600 });
+  await openActivity(page, alice);
+  await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Download statement').click();
   const pdf = button(page, 'Download PDF'), result = page.locator('.statement .result');
+  const bar = page.getByRole('navigation');
+  const bottomOf = async (what: Locator) => { const { y, height } = (await what.boundingBox())!; return y + height; };
+  /** On a screen that ends just below the button, the message is under the navigation. */
   const pdfAtTheBottom = async () => {
-    await pdf.evaluate((element) => element.scrollIntoView({ block: 'end' }));
-    await expect(result).not.toBeInViewport();
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.setViewportSize({ width: 390, height: Math.ceil(await bottomOf(pdf) + (await bar.boundingBox())!.height) });
+    expect(await bottomOf(result)).toBeGreaterThan((await bar.boundingBox())!.y + 4);
   };
+  const canBeRead = () => expect.poll(async () => await bottomOf(result) - (await bar.boundingBox())!.y).toBeLessThanOrEqual(1);
   await page.route(FILE, (route) => route.abort());
   await pdfAtTheBottom();
   await pdf.click();
   await says(page, "Your statement didn't download.");
+  await canBeRead();
   await expect(result).toBeInViewport({ ratio: 1 });
   await page.unroute(FILE);
 
   await pdfAtTheBottom();
   await pdf.click();
   await says(page, 'as a PDF.');
+  await canBeRead();
   await expect(result).toBeInViewport({ ratio: 1 });
 });
 
 test('nothing moves while a file is prepared', async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await page.route(FILE, () => {}); // never answered
   for (const width of [390, 1440] as const) {
     await setLook(page, { width, theme: 'light', text: 100 });
@@ -119,7 +126,7 @@ test('nothing moves while a file is prepared', async ({ page, alice }) => {
 
 test("a month that ends while the form is open isn't \"so far\" any more", async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await button(page, 'Download statement').click();
   await expect(month(page).locator('option')).toHaveText(/ so far$/);
   await page.clock.setFixedTime(Date.now() + 32 * 24 * 60 * 60 * 1000);
@@ -129,7 +136,7 @@ test("a month that ends while the form is open isn't \"so far\" any more", async
 
 test('in every size and state', async ({ page, alice }) => {
   await addMoney(alice, 10);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await fitsEverywhere(page, button(page, 'Download statement'));
 
   await page.route(MONTHS, () => {}); // never answered

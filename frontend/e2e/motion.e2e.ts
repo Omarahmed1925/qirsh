@@ -52,6 +52,7 @@ test.describe('with motion', () => {
   });
 
   test('what is below a form glides to its place, and the form can be used at once', async ({ page, alice }) => {
+    await page.setViewportSize({ width: 390, height: 844 }); // Wider, the activity is beside the form.
     await openWallet(page, alice);
     await expect.poll(() => moving(page)).toBe(0);
     const title = page.getByRole('heading', { name: 'Activity' });

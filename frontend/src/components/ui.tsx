@@ -32,6 +32,7 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
   name: string;
   autoComplete?: string;
   inputMode?: 'decimal' | 'email';
+  dir?: 'auto';
 }) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -145,10 +146,10 @@ export function Toast({ message, inPage = false, onDone }: {
   const region = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
-    // "Dismiss" is about to go. If it has the focus, the open form or the first button that works gets it. On the admin
-    // page the title does: a button there could be one that moves money. In a frozen wallet no button works.
+    // "Dismiss" is about to go. If it has the focus, the open form or the first button that works gets it. On the other
+    // pages the title does: a button there could be one that moves money. In a frozen wallet no button works.
     if (region.current?.contains(document.activeElement)) {
-      (document.querySelector<HTMLElement>('.money-form input, .admin h1, main .row button:enabled')
+      (document.querySelector<HTMLElement>('.money-form input, .titled h1, main .row button:enabled')
         ?? document.querySelector<HTMLElement>('main .banner[tabindex]'))?.focus();
     }
     const toast = region.current?.querySelector<HTMLElement>('.toast');

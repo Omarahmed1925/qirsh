@@ -20,7 +20,7 @@ public record ReasonRequest(
     /** Not only spaces or characters without a shape, such as U+200B. */
     static final String HAS_A_VISIBLE_CHARACTER = "(?s).*[^\\p{Z}\\p{Cc}\\p{Cf}\\p{Cs}].*";
     /** Nor half of a surrogate pair, which can't be stored as text. An empty reason has a better message. */
-    static final String NO_CONTROL_CHARACTERS = "[^\\p{Cc}\\p{Cs}]*";
+    public static final String NO_CONTROL_CHARACTERS = "[^\\p{Cc}\\p{Cs}]*";
 
     public ReasonRequest {
         reason = reason == null ? null : reason.strip();

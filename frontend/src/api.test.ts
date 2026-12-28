@@ -16,7 +16,7 @@ class FakeStorage {
 }
 
 const ALICE = 'alice@example.com', CAROL = 'carol@example.com', BOB = 'bob@example.com';
-const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, amount: 15_000, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null };
+const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null };
 
 /** What the API gives at login. Every login gets another token. */
 let logins = 0;
@@ -407,7 +407,7 @@ it('a late confirmation leaves the key of a newer payment alone (7)', async () =
 });
 
 describe('a payment that an admin has to check', () => {
-  const HELD: HeldPayment = { id: 3, status: 'HELD', counterparty: BOB, amount: 600_000, createdAt: '2026-12-25T10:00:00Z' };
+  const HELD: HeldPayment = { id: 3, status: 'HELD', counterparty: BOB, amount: 600_000, note: null, createdAt: '2026-12-25T10:00:00Z' };
 
   it.each([['still waits', 202, 'HELD'], ['was declined', 200, 'DECLINED']] as const)(
     'has its answer when it %s, so the next one is a new payment', async (_, status, state) => {

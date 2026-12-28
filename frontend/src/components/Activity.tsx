@@ -37,7 +37,8 @@ function dayName(iso: string) {
   return date.toDateString() === yesterday.toDateString() ? 'Yesterday' : day.format(date);
 }
 
-export function Activity({ transfers }: { transfers: Transfer[] }) {
+/** `dayLevel` is the heading level of a day: one below the title above the list. */
+export function Activity({ transfers, dayLevel: Day = 'h3' }: { transfers: Transfer[]; dayLevel?: 'h2' | 'h3' }) {
   const days: { name: string; items: Transfer[] }[] = [];
   for (const transfer of transfers) {
     const name = dayName(transfer.createdAt);
@@ -46,12 +47,13 @@ export function Activity({ transfers }: { transfers: Transfer[] }) {
   }
   return days.map(({ name, items }) => (
     <section key={name} className="day">
-      <h3>{name}</h3>
+      <Day>{name}</Day>
       <ul>
         {items.map((t) => (
           <li key={t.id}>
             <span className="who">{describe(t)}</span>
             <span className={t.kind === 'SENT' ? 'amount' : 'amount in'}>{signed(t.kind, t.amount)}</span>
+            {t.note && <span className="message"><bdi>{t.note}</bdi></span>}
             <time dateTime={t.createdAt}>{time.format(new Date(t.createdAt))}</time>
           </li>
         ))}

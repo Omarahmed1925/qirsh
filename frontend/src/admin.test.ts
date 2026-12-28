@@ -29,7 +29,7 @@ beforeEach(() => {
 
 group('a transfer in your activity', () => {
   const transfer: Transfer = {
-    id: 57, kind: 'SENT', counterparty: 'bob@x.com', amount: 15_000, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null,
+    id: 57, kind: 'SENT', counterparty: 'bob@x.com', amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null,
   };
   const line = async (t: Partial<Transfer>) => {
     const { describe } = await import('./components/Activity');
@@ -78,8 +78,8 @@ group('who is an admin', () => {
       const { App } = await import('./App');
       const page = renderToString(createElement(App));
       expect(page).toContain('mona@example.com');
-      expect(page.includes('>Admin</button>')).toBe(isAdmin && hash === '');
-      expect(page.includes('>Your wallet</button>')).toBe(isAdmin && hash === '#admin');
+      expect(page.includes('href="#admin"')).toBe(isAdmin);
+      expect(page.includes('aria-current="page"')).toBe(true);
       expect(page.includes('Loading your wallet')).toBe(hash === '' || !isAdmin);
     });
 });

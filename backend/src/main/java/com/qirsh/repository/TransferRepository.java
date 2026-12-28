@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -55,6 +56,16 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     Optional<Transfer> findByIdForUpdate(long id);
 
     boolean existsByReversesTransferId(long transferId);
+
+    /** Whom one wallet paid at least twice after this time, most often first. A payment that was reversed doesn't count. */
+    @Query("""
+            select receiver.email from Transfer t join t.to.user receiver
+            where t.from.id = :fromId and t.createdAt > :time and t.reversesTransferId is null
+                and not exists (select r.id from Transfer r where r.reversesTransferId = t.id)
+            group by receiver.email having count(t) > 1
+            order by count(t) desc, max(t.id) desc
+            """)
+    List<String> findPaidOften(long fromId, Instant time, Limit limit);
 
     /** When one wallet paid, newest first. Without reversals, which nobody chose to send. */
     @Query("select t.createdAt from Transfer t where t.from.id = :fromId and t.reversesTransferId is null order by t.id desc")

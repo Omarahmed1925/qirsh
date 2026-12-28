@@ -154,8 +154,12 @@ export const test = base.extend<Options & Fixtures>({
 // ---------- the app ----------
 
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason') => page.getByLabel(label, { exact: true });
+export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason' | 'Note') => page.getByLabel(label, { exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+type AppPage = 'Wallet' | 'Activity' | 'Admin';
+export const pageLink = (page: Page, name: AppPage) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+/** Opens another page with the navigation. */
+export const openPage = (page: Page, name: AppPage) => pageLink(page, name).click();
 export const form = (page: Page) => page.locator('.money-form');
 export const submitButton = (page: Page) => page.locator('.money-form button[type=submit]');
 export const toast = (page: Page) => page.locator('.toast');
@@ -185,6 +189,12 @@ export async function openWallet(page: Page, person: Person) {
   await page.goto('/');
   await logIn(page, person);
 }
+/** With the statements and everything that moved. */
+export async function openActivity(page: Page, person: Person) {
+  await openWallet(page, person);
+  await openPage(page, 'Activity');
+  await expect(heading(page, 'Activity')).toBeFocused();
+}
 export async function logOutAndIn(page: Page, person: Person) {
   await button(page, 'Log out').click();
   await logIn(page, person);
@@ -204,7 +214,7 @@ export async function pay(page: Page, pounds: number, to?: Person) {
 /** Logs in as an admin and opens the admin page, with only one person's transfers. */
 export async function openAdmin(page: Page, admin: Person, about: Person) {
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await expect(heading(page, 'Admin')).toBeVisible();
   await findTransfers(page, about.email);
 }

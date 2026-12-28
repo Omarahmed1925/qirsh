@@ -43,6 +43,10 @@ public class Transfer {
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** What the sender wrote, or null. */
+    @Column(updatable = false)
+    private String note;
+
     /** The transfer that this one moved back. Null for a normal transfer. */
     @Column(name = "reverses_transfer_id")
     private Long reversesTransferId;
@@ -59,13 +63,15 @@ public class Transfer {
     protected Transfer() {
     }
 
-    public Transfer(Wallet from, Wallet to, long amount, UUID idempotencyKey) {
+    public Transfer(Wallet from, Wallet to, long amount, UUID idempotencyKey, String note) {
         this.from = from;
         this.to = to;
         this.amount = amount;
         this.idempotencyKey = idempotencyKey;
+        this.note = note;
     }
 
+    /** Without the note: the same payment sent again with another note is still a repeat. */
     public boolean matches(Wallet from, Wallet to, long amount) {
         return this.from.getId().equals(from.getId())
                 && this.to.getId().equals(to.getId())
@@ -92,6 +98,10 @@ public class Transfer {
 
     public long getAmount() {
         return amount;
+    }
+
+    public String getNote() {
+        return note;
     }
 
     public TransferStatus getStatus() {

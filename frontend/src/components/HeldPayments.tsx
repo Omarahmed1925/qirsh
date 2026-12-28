@@ -63,6 +63,7 @@ export function HeldPayments({ list, onCancelled, onTooLate }: {
           <li key={p.id}>
             <span className="who">{breakable(`To ${p.counterparty}`)}</span>
             <span className="amount">{formatAmount(p.amount)}</span>
+            {p.note && <span className="message"><bdi>{p.note}</bdi></span>}
             <span className="status">{stateOf(p)}</span>
             <time dateTime={p.createdAt}>{shownTime(p.createdAt)}</time>
             {p.status === 'HELD' && (

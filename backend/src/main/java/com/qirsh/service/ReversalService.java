@@ -75,7 +75,7 @@ public class ReversalService {
             // A random key: with one that can be guessed, a user could take it first and block the reversal.
             // It ignores a freeze. Otherwise an admin would have to unfreeze a thief's wallet first, and the thief
             // could spend the money before it goes back.
-            reversal = service.transfer(receiver, sender, first.getAmount(), UUID.randomUUID(), true);
+            reversal = service.transfer(receiver, sender, first.getAmount(), UUID.randomUUID(), null, true);
         } catch (ApiException e) {
             throw forAdmin(e, first);
         }

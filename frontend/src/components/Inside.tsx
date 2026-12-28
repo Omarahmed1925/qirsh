@@ -1,0 +1,94 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { HeldPayment } from '../api';
+import { useGlide } from '../motion';
+import { useWallet, type Outcome } from '../useWallet';
+import { ActivityPage } from './ActivityPage';
+import { Admin } from './Admin';
+import { announceHeld } from './HeldPayments';
+import { Home } from './Home';
+import { Button, ThemeButton, Toast, type ToastMessage } from './ui';
+
+const icon = (path: string) => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** The pages after the login, in the order of the navigation. Each one's address is `#` and its name here. */
+const PAGES = {
+  wallet: { name: 'Wallet', icon: icon('M3 6.5v9h14v-9H3Zm0 0L13 3v3.5M13.5 11h.01') },
+  activity: { name: 'Activity', icon: icon('M4 7h11m-3-3 3 3-3 3M16 13H5m3-3-3 3 3 3') },
+  admin: { name: 'Admin', icon: icon('M10 2.5 16.5 5v4.5c0 4-2.7 6.8-6.5 8-3.8-1.2-6.5-4-6.5-8V5L10 2.5Z') },
+};
+export type PageName = keyof typeof PAGES;
+
+/** The page an address stands for. An unknown one is the wallet, and so is "#admin" for someone who isn't one. */
+export function pageOf(hash: string, isAdmin: boolean): PageName {
+  const name = hash.slice(1);
+  if (!Object.hasOwn(PAGES, name) || (name === 'admin' && !isAdmin)) return 'wallet';
+  return name as PageName;
+}
+
+/** Everything after the login: the navigation and the page that is open. */
+export function Inside({ person, page, entered, coin, toast, say, closeToast, onMoved, onLeave }: {
+  person: { email: string; isAdmin: boolean };
+  page: PageName;
+  /** The person just logged in or opened the wallet: no reload, and no other page in between. */
+  entered: boolean;
+  coin: ReactNode;
+  toast: ToastMessage | null;
+  /** Shows a message. One that stays is something the person may need to act on. */
+  say: (text: string, how?: { stays?: boolean; failed?: boolean }) => void;
+  closeToast: () => void;
+  onMoved: (outcome: Exclude<Outcome, { held: HeldPayment }>) => void;
+  onLeave: () => void;
+}) {
+  const state = useWallet();
+  const main = useRef<HTMLElement>(null);
+  useGlide(main);
+  const message = <Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />;
+  const onDone = (text: string) => say(text);
+  const onFailed = (text: string) => say(text, { stays: true, failed: true });
+
+  // A new page starts at its top. The first one stays where the browser put it.
+  const last = useRef(page);
+  useEffect(() => {
+    if (last.current !== page) scrollTo(0, 0);
+    last.current = page;
+  }, [page]);
+
+  return (
+    <div className="app inside">
+      <div className="side">
+        <header>
+          <span className="wordmark">Qirsh</span>
+          <nav aria-label="Pages">
+            {(Object.keys(PAGES) as PageName[]).filter((name) => name !== 'admin' || person.isAdmin).map((name) => (
+              <a key={name} href={name === 'wallet' ? '#' : `#${name}`} aria-current={name === page ? 'page' : undefined}>
+                {PAGES[name].icon}<span>{PAGES[name].name}</span>
+              </a>
+            ))}
+          </nav>
+          <span className="account">{person.email}</span>
+          <ThemeButton />
+          <Button kind="quiet" onClick={onLeave}>Log out</Button>
+        </header>
+        {/* The message that passes sticks to this box, so it never covers the header. */}
+        <div className="below-header">
+          <main ref={main}>
+            <Home state={state} entered={entered} coin={coin} shown={page === 'wallet'} message={message}
+              onCancelled={onDone} onTooLate={onFailed}
+              onOutcome={(outcome) => {
+                // Nothing moved, so the coin stays where it is. The person must not send it again, so the message stays.
+                if ('held' in outcome) onFailed(announceHeld(outcome.held));
+                else onMoved(outcome);
+              }} />
+            {page === 'activity' && <ActivityPage state={state} message={message} />}
+            {page === 'admin' && <Admin message={message} onDone={onDone} onFailed={onFailed} />}
+          </main>
+          <Toast message={toast?.stays ? null : toast} onDone={closeToast} />
+        </div>
+      </div>
+    </div>
+  );
+}

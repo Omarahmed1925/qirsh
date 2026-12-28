@@ -40,7 +40,8 @@ public interface HeldTransferRepository extends JpaRepository<HeldTransfer, Long
 
     /** What one wallet sent that still waits, or was declined or expired after this time. Newest first. */
     @Query("""
-            select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.createdAt)
+            select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.note,
+                h.createdAt)
             from HeldTransfer h
             join Wallet r on r.id = h.toWalletId join r.user receiver
             where h.fromWalletId = :walletId and (h.status = com.qirsh.model.HeldStatus.HELD
@@ -52,7 +53,8 @@ public interface HeldTransferRepository extends JpaRepository<HeldTransfer, Long
 
     /** One held payment, as its sender sees it. */
     @Query("""
-            select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.createdAt)
+            select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.note,
+                h.createdAt)
             from HeldTransfer h
             join Wallet r on r.id = h.toWalletId join r.user receiver
             where h.id = :id

@@ -4,7 +4,7 @@ import { fitsEverywhere, resetLook, setLook } from './looks';
 import {
   KEY_REJECTED, TRANSFER_LIST, addMoney, alreadyAdded, alreadySentAddFirst, amountNote, blockSaving, button, damageKeys,
   expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, confirmReversal, reverseButton, row, says, sendMoney,
-  submitButton, test, toast, type Person,
+  submitButton, test, toast, type Person, openPage,
 } from './support';
 import { sql } from './stack';
 
@@ -70,7 +70,7 @@ test('the message about an earlier payment', async ({ page, context, alice, bob 
 test('an empty wallet with an unconfirmed payment', async ({ page, alice, bob }) => {
   await unconfirmed(page, alice, bob, 50, 50);
   await expect(button(page, 'Send money')).toBeEnabled();
-  await fitsEverywhere(page, page.locator('main > .row'));
+  await fitsEverywhere(page, page.locator('.actions > .row'));
   await pay(page, 60, bob);
   await says(page, 'You have 0.00 EGP. Choose Cancel, then Add money.');
   await fitsEverywhere(page, form(page));
@@ -161,7 +161,7 @@ test('the admin page', async ({ page, admin, alice, bob, carol }) => {
   const payment = await sendMoney(alice, carol, 150);
   await openWallet(page, admin);
   await fitsEverywhere(page, page.locator('header'));
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await fitsEverywhere(page, page.locator('header'));
   await findTransfers(page, alice.email);
   await reverseButton(page, spent).click();
@@ -212,13 +212,13 @@ test('held payments on the admin page', async ({ page, admin, alice, bob }) => {
   await sql('delete from held_transfers');
   await addMoney(alice, 21_000);
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   const section = page.locator('.held-transfers');
   await says(page, 'Nothing is waiting.');
   await fitsEverywhere(page, section);
   await sendMoney(alice, bob, 20_001);
-  await button(page, 'Your wallet').click();
-  await button(page, 'Admin').click();
+  await openPage(page, 'Wallet');
+  await openPage(page, 'Admin');
   await expect(section).toContainText('Large amount to someone newLarge total in 24 hours');
   await fitsEverywhere(page, section);
   await section.getByRole('button', { name: /^Decline / }).click();
@@ -244,7 +244,7 @@ test("a wallet on the admin page, and its owner's page while it's frozen", async
   const wallet = page.locator('.wallet');
   const submit = wallet.locator('form button[type=submit]');
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await fitsEverywhere(page, page.locator('.wallets'));
   await page.getByLabel("Owner's email").fill('nobody@example.com');
   await button(page, 'Find wallet').click();

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { forgetLink, linkToken, session, type HeldPayment, type Transfer } from './api';
+import { forgetLink, linkToken, session } from './api';
 import { announce } from './components/Activity';
-import { Admin } from './components/Admin';
 import { Auth } from './components/Auth';
-import { announceHeld } from './components/HeldPayments';
-import { Home } from './components/Home';
+import { Inside, pageOf } from './components/Inside';
 import { LinkPage, type Entry } from './components/LinkPage';
-import { Button, ThemeButton, Toast, type ToastMessage } from './components/ui';
+import { ThemeButton, Toast, type ToastMessage } from './components/ui';
 import { useGlide, useReducedMotion } from './motion';
 import { Coin, type CoinEvent } from './stage/Coin';
 
@@ -20,12 +18,10 @@ function openLink() {
   return token;
 }
 
-const ADMIN = '#admin';
-
 export function App() {
   const [link, setLink] = useState(openLink); // before loggedIn, which it can end
   const [loggedIn, setLoggedIn] = useState(session.exists);
-  const [atAdmin, setAtAdmin] = useState(() => location.hash === ADMIN);
+  const [hash, setHash] = useState(() => location.hash);
   /** The person just logged in or opened the wallet: no reload, and no other page in between. */
   const [entered, setEntered] = useState(false);
   const [entry, setEntry] = useState<Entry>('register');
@@ -45,6 +41,9 @@ export function App() {
     setEntry(why ? 'login' : 'register');
     setEvent(null);
     setToast(null);
+    // The next person starts in the wallet.
+    if (linkToken() === null) history.replaceState(null, '', location.pathname + location.search);
+    setHash('');
   }, []);
 
   useEffect(() => session.onEnded(() => leave('Your login ended. Log in again to continue.')), [leave]);
@@ -55,7 +54,7 @@ export function App() {
       const token = openLink();
       if (token !== null) leave(null);
       setLink(token);
-      setAtAdmin(location.hash === ADMIN);
+      setHash(location.hash);
       setEntered(false);
     };
     window.addEventListener('hashchange', onHash);
@@ -71,50 +70,35 @@ export function App() {
     setEvent({ id: nextId(), type: 'welcome' });
   }
 
-  function onMoved(t: Transfer, alreadyKnown: boolean, balance: number) {
-    const id = nextId();
-    setToast({ id, text: announce(t, alreadyKnown, balance), stays: alreadyKnown });
-    if (alreadyKnown) return;
-    setEvent({ id, type: t.kind === 'SENT' ? 'send' : 'top-up' });
-  }
-
-  /** Nothing moved, so the coin stays where it is. The person must not send it again, so the message stays. */
-  const onHeld = (payment: HeldPayment) => setToast({ id: nextId(), text: announceHeld(payment), stays: true, failed: true });
-
+  const coin = <Coin event={event} still={still} />;
   const person = loggedIn ? session.person() : null;
-  const admin = person?.isAdmin === true;
-  const adminPage = admin && atAdmin;
-  const inPageToast = <Toast inPage message={toast?.stays ? toast : null} onDone={closeToast} />;
+  if (person) {
+    return (
+      <Inside person={person} page={pageOf(hash, person.isAdmin)} entered={entered} coin={coin} toast={toast} closeToast={closeToast}
+        say={(text, { stays = false, failed = false } = {}) => setToast({ id: nextId(), text, stays, failed })}
+        onLeave={() => leave(null)}
+        onMoved={({ transfer, alreadyKnown, balance }) => {
+          const id = nextId();
+          setToast({ id, text: announce(transfer, alreadyKnown, balance), stays: alreadyKnown });
+          if (!alreadyKnown) setEvent({ id, type: transfer.kind === 'SENT' ? 'send' : 'top-up' });
+        }} />
+    );
+  }
 
   return (
     <div className="app">
       <div className="stage">
-        <Coin event={event} still={still} />
+        {coin}
       </div>
       <div className="side">
         <header>
           <span className="wordmark">Qirsh</span>
-          <span className="account">{person?.email}</span>
-          {/* Changing the hash runs onHash above, and so does the browser's Back button. */}
-          {admin && (
-            <Button kind="quiet" onClick={() => { location.hash = adminPage ? '' : ADMIN; }}>
-              {adminPage ? 'Your wallet' : 'Admin'}
-            </Button>
-          )}
           <ThemeButton />
-          {loggedIn && <Button kind="quiet" onClick={() => leave(null)}>Log out</Button>}
         </header>
         {/* The message that passes sticks to this box, so it never covers the header. */}
         <div className="below-header">
           <main ref={page}>
-            {adminPage
-              ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
-                  onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
-              : loggedIn
-              ? <Home entered={entered} onMoved={onMoved} onHeld={onHeld} message={inPageToast}
-                  onCancelled={(text) => setToast({ id: nextId(), text, stays: false })}
-                  onTooLate={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
-              : link !== null
+            {link !== null
                 ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
                     forgetLink();
                     setLink(null);
@@ -123,7 +107,7 @@ export function App() {
                   }} />
                 : <Auth start={entry} notice={notice} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
           </main>
-          <Toast message={toast?.stays ? null : toast} onDone={closeToast} />
+          <Toast message={toast} onDone={closeToast} />
         </div>
       </div>
     </div>

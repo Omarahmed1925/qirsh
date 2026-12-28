@@ -2,7 +2,7 @@
 import type { Page, Route } from '@playwright/test';
 import {
   PASSWORD, REVERSAL, activity, addMoney, balanceOf, button, expect, field, findTransfers, heading, inWallet, openAdmin,
-  openWallet, quiet, confirmReversal, reverseButton, row, says, sendMoney, setRole, test, toast,
+  openWallet, quiet, confirmReversal, reverseButton, row, says, sendMoney, setRole, test, toast, openPage, pageLink,
 } from './support';
 import { sql } from './stack';
 
@@ -49,7 +49,7 @@ test('an admin moves a payment back, and both people see it', async ({ page, oth
   await findTransfers(page, ` ${bob.email.toUpperCase()} `);
   await expect(page.locator('.transfers li')).toHaveCount(2);
   await bothRowsSaySo();
-  await button(page, 'Your wallet').click();
+  await openPage(page, 'Wallet');
   await inWallet(page);
   await page.goBack();
   await expect(heading(page, 'Admin')).toBeVisible();
@@ -85,7 +85,7 @@ test("someone who isn't an admin sees their wallet at #admin", async ({ page, al
   await page.goto('/#admin');
   await page.reload();
   await inWallet(page);
-  await expect(button(page, 'Admin')).toHaveCount(0);
+  await expect(pageLink(page, 'Admin')).toHaveCount(0);
 });
 
 test('a removed admin is logged out on their next request', async ({ page, admin, alice }) => {
@@ -98,7 +98,7 @@ test('a removed admin is logged out on their next request', async ({ page, admin
   await field(page, 'Password').fill(PASSWORD);
   await button(page, 'Log in').click();
   await inWallet(page);
-  await expect(button(page, 'Admin')).toHaveCount(0);
+  await expect(pageLink(page, 'Admin')).toHaveCount(0);
 });
 
 test('trying again after the answer got lost moves the money once', async ({ page, admin, alice, bob }) => {
@@ -199,7 +199,7 @@ test.describe('an answer that comes after a new search', () => {
     const letGo = await holdReversal(page, (route) => route.continue());
     await reverseButton(page, payment).click();
     await confirmReversal(page, '33.00');
-    await button(page, 'Your wallet').click();
+    await openPage(page, 'Wallet');
     await inWallet(page);
     letGo();
     await expect(toast(page)).toHaveText(`Transfer #${payment}: ${bob.email} doesn't have enough money left, so nothing was moved.`);
@@ -279,7 +279,7 @@ test("a list that doesn't load can be tried again", async ({ page, admin, alice 
   await addMoney(alice, 5);
   await openWallet(page, admin);
   await page.route(/\/api\/admin\/transfers\?/, (route) => route.abort());
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await says(page, "The transfers didn't load.");
   await page.unroute(/\/api\/admin\/transfers\?/);
   await button(page, 'Try again').focus();

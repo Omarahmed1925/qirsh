@@ -11,6 +11,8 @@ export interface Transfer {
   kind: 'SENT' | 'RECEIVED' | 'TOP_UP';
   counterparty: string | null;
   amount: number;
+  /** What the sender wrote, or null. */
+  note: string | null;
   createdAt: string;
   /** The transfer that this one moved back. Null for a normal transfer. */
   reversesTransferId: number | null;
@@ -28,6 +30,8 @@ export interface HeldPayment {
   status: 'HELD' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
   counterparty: string;
   amount: number;
+  /** What the sender wrote, or null. */
+  note: string | null;
   createdAt: string;
 }
 
@@ -297,6 +301,8 @@ export const api = {
   login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
+  /** The emails of the people you pay often, at most 3. */
+  people: () => request<{ emails: string[] }>('GET', '/transfers/people').then(({ emails }) => emails),
   /** Your payments that wait for a check, and those declined or expired in the last 7 days. Newest first. */
   heldPayments: () => request<HeldPaymentList>('GET', '/transfers/held'),
   /** Needs no key: cancelling twice is the same as once. */
@@ -308,8 +314,8 @@ export const api = {
   topUp: (amount: number) =>
     pay(null, amount, (key) => request<Transfer>('POST', '/wallets/me/top-up', { amount }, key)),
   /** An unusual payment is held until an admin has checked it. */
-  send: (toEmail: string, amount: number) =>
-    pay(toEmail, amount, (key) => request<Transfer | HeldPayment>('POST', '/transfers', { toEmail, amount }, key)),
+  send: (toEmail: string, amount: number, note = '') =>
+    pay(toEmail, amount, (key) => request<Transfer | HeldPayment>('POST', '/transfers', { toEmail, amount, note: note || null }, key)),
   /** Everyone's transfers, or one person's if `email` isn't empty. */
   adminTransfers: (email: string, page = 0) =>
     request<AdminTransferPage>('GET', `/admin/transfers?email=${encodeURIComponent(email)}&page=${page}&size=20`),

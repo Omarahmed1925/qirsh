@@ -757,7 +757,7 @@ class HeldTransferTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.items[0].createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.items[1].status").value("DECLINED"))
                 .andExpect(jsonPath("$.hasMore").value(false))
-                .andExpect(jsonPath("$.items[0].length()").value(6))
+                .andExpect(jsonPath("$.items[0].length()").value(7))
                 .andExpect(content().string(not(containsString("NEW_RECIPIENT"))))
                 .andExpect(content().string(not(containsString(adminEmail))));
         for (String other : List.of(bob, carol)) {

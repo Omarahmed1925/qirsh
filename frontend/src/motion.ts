@@ -15,7 +15,7 @@ export function useReducedMotion() {
 }
 
 /** What moves when something above it opens, closes or arrives. */
-const BLOCKS = ':scope > *, :scope > * > *, .day, li';
+const BLOCKS = ':scope > *, :scope > * > *, .actions > *, .day, li';
 const GLIDE = 'glide';
 
 /**

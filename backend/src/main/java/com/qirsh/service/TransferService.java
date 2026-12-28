@@ -39,15 +39,15 @@ public class TransferService {
      */
     @Transactional
     public Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey) {
-        return transfer(fromId, toId, amount, idempotencyKey, false);
+        return transfer(fromId, toId, amount, idempotencyKey, null, false);
     }
 
     /**
-     * The same, and {@code ignoreFreeze} lets the money leave or reach a frozen wallet. It is only for giving money
+     * The same, with the sender's note, and {@code ignoreFreeze} lets the money leave or reach a frozen wallet. It is only for giving money
      * back, so it can't be called from outside this package.
      */
     @Transactional
-    Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey, boolean ignoreFreeze) {
+    Transfer transfer(long fromId, long toId, long amount, UUID idempotencyKey, String note, boolean ignoreFreeze) {
         if (amount <= 0) {
             throw ApiException.badRequest("INVALID_AMOUNT", "The amount must be more than zero.");
         }
@@ -78,7 +78,7 @@ public class TransferService {
         requireAllowed(from, to, amount, ignoreFreeze);
 
         // 4. Write the history: one transfer, one debit and one credit of the same amount.
-        Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey));
+        Transfer transfer = transfers.save(new Transfer(from, to, amount, idempotencyKey, note));
         ledger.save(LedgerEntry.debit(transfer));
         ledger.save(LedgerEntry.credit(transfer));
         outbox.transferCompleted(transfer);

@@ -63,6 +63,64 @@ h2 { font-size: var(--text-l); }
 .below-header { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .below-header > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s6), 6vh, 5rem); }
 
+/* ---------- after the login ---------- */
+
+/* The navigation stands beside the page, and on a phone or tablet it lies along the bottom of the screen. */
+.app.inside { display: block; }
+/* A scrollbar on every page, so the band never ends beside an empty strip. */
+@media (min-width: 56.01rem) { html:has(.inside) { overflow-y: scroll; } }
+.inside .side { display: grid; grid-template-columns: 15rem minmax(0, 1fr); padding: 0; min-height: 100dvh; }
+.inside .side > header {
+  position: sticky; top: 0; align-self: start; flex-flow: column nowrap; align-items: stretch; justify-content: flex-start; gap: var(--s1);
+  height: 100dvh; margin: 0; padding: var(--s6) var(--s3); overflow-y: auto; border-inline-end: 1px solid var(--line);
+}
+.inside .wordmark { flex: none; padding: 0 var(--s3) var(--s6); }
+.inside .account { order: 0; flex: none; margin-top: auto; padding: var(--s6) var(--s3) var(--s1); font-size: var(--text-s); }
+.inside .side > header > .button { justify-content: flex-start; }
+nav { display: grid; gap: var(--s1); }
+nav a {
+  display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: var(--target); padding: var(--s2) var(--s3);
+  border-radius: var(--radius-control); color: var(--ink-2); font-weight: 560; text-decoration: none; transition: background-color var(--fast), color var(--fast);
+}
+nav a .icon { width: 1.4em; height: 1.4em; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight: 700; }
+
+/* Each part of a page keeps clear of the sides by itself, so the balance's band can reach them. */
+.inside .below-header { --edge: clamp(var(--s4), 4vw, var(--s12)); padding: 0 0 var(--s6); }
+.inside .below-header > main { max-width: none; padding-top: 0; }
+.inside main > *, .inside .toast-region { padding-inline: var(--edge); }
+.titled, .inside main > .failed, .inside main > .skeleton { padding-top: clamp(var(--s6), 5vh, var(--s12)); }
+.titled { max-width: calc(44rem + 2 * var(--edge)); }
+.titled.activity { margin-top: 0; }
+
+/* The balance lies in the coin's tray. It reaches the edges of the page. */
+.band {
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; height: clamp(13rem, 38dvh, 20rem);
+  background: var(--tray); transition: background-color var(--medium);
+}
+.band[hidden] { display: none; }
+.band .stage { position: static; width: clamp(13rem, 38dvh, 20rem); height: 100%; overflow: visible; background: none; }
+.band .stage .coin { position: relative; --size: min(84cqw, 84cqh); }
+.band .money { min-width: 0; }
+.band .balance { margin-bottom: 0; font-size: min(var(--text-money), 9cqw); }
+.band .balance small, .band .balance-label { color: var(--ink); }
+.band .skeleton i { background: color-mix(in srgb, var(--ink) 18%, var(--tray)); }
+
+.columns { display: grid; grid-template-columns: minmax(0, var(--form-width)) minmax(0, 1fr); gap: var(--s8) var(--s16); max-width: calc(76rem + 2 * var(--edge)); padding-top: var(--s8); }
+.columns > .activity { margin-top: 0; }
+.actions .banner { margin-bottom: var(--s6); }
+.actions .money-form .banner { margin-bottom: 0; }
+
+/* The people that are paid often, under "To". One tap fills it in. */
+.people { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.people button {
+  min-height: var(--target); max-width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--control); border-radius: var(--radius-control);
+  background: none; color: var(--ink); font: inherit; font-size: var(--text-s); overflow-wrap: anywhere; text-align: start; cursor: pointer; transition: background-color var(--fast);
+}
+.people button:hover, .people button[aria-pressed='true'] { background: var(--raised); }
+.people button[aria-pressed='true'] { border-color: var(--ink); font-weight: 660; }
+
 /* ---------- controls ---------- */
 
 .button {
@@ -152,7 +210,6 @@ h2 { font-size: var(--text-l); }
   overflow-wrap: anywhere;
 }
 .balance small { font-family: var(--font); font-size: 0.36em; font-weight: 560; letter-spacing: 0; color: var(--ink-2); }
-main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 
 .activity, .held { margin-top: var(--s12); }
 /* "Download statement" goes below the heading when large text leaves no room beside it. Its form gets a row of its own. */
@@ -175,12 +232,13 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 .statement .skeleton .buttons { width: 100%; margin-bottom: calc(var(--target) + 2 * var(--s2) + 1.5 * var(--text-s)); }
 .empty { margin-top: var(--s2); color: var(--ink-2); max-width: 24rem; }
 .day { margin-top: var(--s6); }
-.day h3 { font-size: var(--text-s); font-weight: 560; color: var(--ink-2); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+.day > :first-child { font-family: var(--font); font-stretch: 100%; line-height: 1.5; font-size: var(--text-s); font-weight: 560; color: var(--ink-2); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 /* The amount moves under the name when large text leaves no room beside it. */
 .day li, .held li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s4); padding: var(--s3) 0 0; }
 .day .who, .held .who, .transfers .who, .held-transfers .who { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }
 .day .amount, .held .amount, .transfers .amount, .held-transfers .amount { font-weight: 660; font-variant-numeric: tabular-nums; }
 .day .amount.in { color: var(--money-in); }
+.message { flex-basis: 100%; overflow-wrap: anywhere; }
 .day time, .held :is(.status, time) { flex-basis: 100%; font-size: var(--text-s); color: var(--ink-2); }
 .held .status { color: var(--ink); font-weight: 560; }
 /* Lined up with the text above it. */
@@ -312,10 +370,38 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
   h1 { font-stretch: 95%; } /* A long word fits at 200% text, and a short title on one line. */
   .below-header > main { padding-top: var(--s6); margin-inline: auto; }
   .toast-region { width: 100%; max-width: 34rem; margin-inline: auto; }
+
+  /* It doesn't grow with large text, because its own text doesn't either, and the page needs the room. */
+  .inside .side { --bar: min(calc(var(--s4) + 2 * var(--s6)), 72px); display: flex; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom)); }
+  .inside .side > header { position: static; align-self: stretch; flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 0; width: auto; height: auto; padding: var(--s2) var(--s4); overflow: visible; border: 0; margin: 0; }
+  .inside .wordmark { flex: 1; padding: 0; }
+  .inside .account { order: 1; flex: 1 0 100%; margin: 0; padding: 0; }
+  nav { position: fixed; inset: auto 0 0; z-index: 2; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--page); }
+  /* Its text stays small, as in a phone's own apps, so every page fits in the bar. */
+  nav a { flex-direction: column; justify-content: center; gap: 0; min-height: var(--bar); padding: var(--s1); border-radius: 0; font-size: min(var(--text-s), 4cqw + 0.25rem, 4.2vw); line-height: 1.3; }
+  nav a[aria-current] { background: none; box-shadow: inset 0 3px var(--ink); }
+  .inside .below-header { --edge: max(var(--s4), (100vw - 34rem) / 2); }
+  .inside .toast-region { max-width: none; bottom: calc(var(--bar) + var(--s4)); }
+  /* What is scrolled into view stops above the navigation. */
+  html:has(.inside) { scroll-padding-bottom: 5rem; }
+  .band { height: auto; padding-block: var(--s4); }
+  .band .stage { width: min(9rem, 38cqw); height: min(9rem, 38cqw); }
+  .columns { grid-template-columns: minmax(0, 1fr); padding-top: var(--s6); }
+  .columns > .activity { margin-top: var(--s4); }
+}
+
+/* A phone: the amount gets a line of its own, so a long one fits. */
+@media (max-width: 40rem) {
+  .band { grid-template: 'label coin' auto 'money money' auto / minmax(0, 1fr) auto; padding-bottom: var(--s6); }
+  .band .money { display: contents; }
+  .band .balance-label { grid-area: label; align-self: end; }
+  .band .balance { grid-area: money; font-size: 13cqw; margin-top: var(--s2); }
+  .band .skeleton { display: grid; grid-area: money; }
+  .band .stage { grid-area: coin; }
 }
 
 /* A phone on its side: too low for the coin above the page, so it goes beside it. */
 @media (min-width: 40rem) and (max-width: 56rem) and (max-height: 500px) {
   .app { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: none; }
-  .stage { position: sticky; height: 100dvh; }
+  .app:not(.inside) .stage { position: sticky; height: 100dvh; }
 }

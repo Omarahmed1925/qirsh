@@ -28,7 +28,7 @@ const whatSticksOut = (target: Locator) => target.evaluate((element) => {
   element.scrollIntoView({ block: 'center' });
   const box = element.getBoundingClientRect();
   const found = [...document.querySelectorAll('html, .side, .side *')]
-    .filter((e) => !e.matches('.sr-only, .account, input') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')
+    .filter((e) => !e.matches('.sr-only, .account, input, .stage, .stage *') && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')
     .map((e) => `${e.tagName}.${e.className}`);
   if (document.documentElement.scrollWidth > innerWidth) found.push('the page');
   if (element.scrollWidth > element.clientWidth || box.left < 0 || box.right > innerWidth) found.push('the target');

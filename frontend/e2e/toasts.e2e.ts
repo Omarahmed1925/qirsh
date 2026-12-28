@@ -24,14 +24,19 @@ const domainLines = (inside: Locator) => inside.locator('.email').evaluateAll((e
   return domain.getClientRects().length;
 }));
 
-/** The parts of the header that are under the message at any scroll position. */
+/**
+ * The parts of the header that are under the message at any scroll position. On a phone the navigation is at the bottom, and
+ * a message that is part of the page goes under it like the rest of the page.
+ */
 const coveredHeader = (page: Page) => page.evaluate(async () => {
   const found = new Set<string>();
   for (let y = 0; y <= document.documentElement.scrollHeight; y += 40) {
     scrollTo(0, y);
     await new Promise(requestAnimationFrame);
     const message = document.querySelector('.toast')!.getBoundingClientRect();
+    const inPage = document.querySelector('.toast')!.closest('.toast-in-page') !== null;
     for (const part of document.querySelectorAll('.side > header, .side > header *')) {
+      if (inPage && part.closest('nav')) continue;
       const box = part.getBoundingClientRect();
       if (message.top < box.bottom && message.bottom > box.top) found.add(`${part.textContent} at ${y}`);
     }

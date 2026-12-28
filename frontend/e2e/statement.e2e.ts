@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import {
-  addMoney, button, expect, inWallet, logIn, openWallet, quiet, says, sendMoney, test, type Person,
+  addMoney, button, expect, logIn, openActivity, quiet, says, sendMoney, test, type Person,
 } from './support';
 import { sql } from './stack';
 
@@ -14,7 +14,7 @@ const NO_CONNECTION = "Can't reach Qirsh. Check your connection and try again.";
 const month = (page: Page) => page.getByLabel('Month', { exact: true });
 const openButton = (page: Page) => button(page, 'Download statement');
 async function openForm(page: Page, person: Person) {
-  await openWallet(page, person);
+  await openActivity(page, person);
   await openButton(page).click();
   await expect(month(page)).toBeFocused();
 }
@@ -156,7 +156,7 @@ test.describe('nothing is saved', () => {
 test('what fails can be tried again', async ({ page, alice }) => {
   await addMoney(alice, 10);
   const seen = watch(page);
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await page.route(MONTHS, (route) => route.abort());
   await openButton(page).click();
   await says(page, `Your months didn't load. ${NO_CONNECTION}`);
@@ -194,11 +194,10 @@ test('a refusal says why in the form, and the next try can work', async ({ page,
 });
 
 test("there's nothing to download until something has moved", async ({ page, alice }) => {
-  await openWallet(page, alice);
+  await openActivity(page, alice);
   await says(page, 'Nothing has moved yet.');
   await expect(openButton(page)).toHaveCount(0);
   await addMoney(alice, 10);
   await page.reload();
-  await inWallet(page);
   await expect(openButton(page)).toBeVisible();
 });

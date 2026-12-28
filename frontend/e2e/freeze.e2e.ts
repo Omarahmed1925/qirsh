@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import {
   addMoney, balanceOf, button, expect, fillIn, form, heading, inWallet, openWallet, pay, quiet, reload, says, sendMoney,
-  setRole, submitButton, test, toast, type Person,
+  setRole, submitButton, test, toast, type Person, openPage,
 } from './support';
 import { sql } from './stack';
 
@@ -27,7 +27,7 @@ async function findWallet(page: Page, email: string) {
 }
 async function openWalletOf(page: Page, admin: Person, owner: Person) {
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await findWallet(page, owner.email);
   await expect(state(page)).toBeVisible();
 }
@@ -195,7 +195,7 @@ test('an answer that comes after a new search', async ({ page, admin, alice, bob
 
 test('searches that find nothing, or fail', async ({ page, admin, bob }) => {
   await openWallet(page, admin);
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await button(page, 'Find wallet').click();
   await says(page, "Enter the owner's email.");
   await expect(page.getByLabel("Owner's email")).toBeFocused();

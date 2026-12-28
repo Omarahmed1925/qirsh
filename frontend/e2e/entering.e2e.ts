@@ -1,7 +1,7 @@
 /** The way into the wallet: where the focus goes, the password field, the placeholder and the pages that say no. */
 import type { Page } from '@playwright/test';
 import {
-  PASSWORD, button, expect, field, heading, inWallet, linkTo, newAddress, openWallet, quiet, says, test, type Person,
+  PASSWORD, button, expect, field, heading, inWallet, linkTo, newAddress, openWallet, quiet, says, test, type Person, openPage,
 } from './support';
 
 const WALLET = '**/api/wallets/me';
@@ -77,7 +77,7 @@ test("the focus isn't taken from what the person chose, or after a reload or a r
   await expect(button(page, 'Add money')).toBeFocused();
 
   // Back from the admin page is not entering.
-  await button(page, 'Admin').click();
+  await openPage(page, 'Admin');
   await expect(heading(page, 'Admin')).toBeFocused();
   await page.goBack();
   await inWallet(page);
