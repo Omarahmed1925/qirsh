@@ -45,6 +45,10 @@ public class LoginAttempts {
         lastWrongAt = now;
     }
 
+    public int getWrongPasswords() {
+        return wrongPasswords;
+    }
+
     public boolean mustWait(int tries, Instant now) {
         return wrongPasswords >= tries && !isForgotten(now);
     }

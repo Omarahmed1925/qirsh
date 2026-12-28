@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
+import { CodeField } from './CodeField';
 import { AlertIcon, Button, DoneIcon, Field, Heading, Outcome } from './ui';
 import { rich, t } from '../i18n';
 
@@ -17,7 +18,7 @@ type State =
   | { step: 'checking' }
   | { step: 'failed'; message: string }
   | { step: 'dead-end'; code: string }
-  | { step: 'ready'; email: string; hasWallet: boolean };
+  | { step: 'ready'; email: string; hasWallet: boolean; needsCode: boolean };
 
 /** Where an emailed link leads: choose a password, or a new one, and the wallet opens. */
 export function LinkPage({ token, onEmail, onEnter, onLeave }: {
@@ -28,16 +29,18 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
 }) {
   const [state, setState] = useState<State>({ step: 'checking' });
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ password?: string; form?: string }>({});
+  const [code, setCode] = useState('');
+  const [errors, setErrors] = useState<{ password?: string | undefined; code?: string; form?: string }>({});
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     setState({ step: 'checking' });
     try {
-      const { email, hasWallet } = await api.checkLink(token);
-      setState({ step: 'ready', email, hasWallet });
+      const { email, hasWallet, needsCode } = await api.checkLink(token);
+      setState({ step: 'ready', email, hasWallet, needsCode });
       onEmail(email);
     } catch (error) {
       const { code, message } = error as ApiError;
@@ -53,6 +56,7 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   const show = (found: typeof errors) => {
     setErrors(found);
     if (found.password) input.current?.focus();
+    else if (found.code) codeInput.current?.focus();
   };
 
   async function submit(e: FormEvent) {
@@ -61,14 +65,16 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
     setChecked(true);
     const problem = check(password);
     if (problem) return show({ password: problem });
+    if (state.step === 'ready' && state.needsCode && !code.trim()) return show({ code: t('Enter the code from your authenticator app.') });
     setBusy(true);
     try {
-      await api.verify(token, password);
+      await api.verify(token, password, code);
       onEnter();
     } catch (error) {
       const { code, message, fields } = error as ApiError;
       setBusy(false);
       if (code in DEAD_ENDS) setState({ step: 'dead-end', code });
+      else if (code === 'CODE_NEEDED' || code === 'CODE_WRONG' || code === 'TOO_MANY_CODES') show({ code: message });
       else if (code === 'PASSWORD_TOO_LONG') show({ password: message });
       else if (fields.password) show({ password: fields.password });
       else show({ form: message });
@@ -118,6 +124,7 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
       <Field label={t('Password')} name="password" type="password" autoComplete="new-password" ref={input}
         value={password} error={errors.password} hint={t('At least 8 characters.')}
         onValue={(v) => { setPassword(v); if (checked) setErrors({ password: check(v) }); }} />
+      {state.needsCode && <CodeField ref={codeInput} value={code} error={errors.code} onValue={(v) => { setCode(v); setErrors({}); }} />}
       <Button type="submit" busy={busy} busyLabel={t('Opening your wallet')}>
         {state.hasWallet ? t('Save and open wallet') : t('Open wallet')}
       </Button>

@@ -2,6 +2,7 @@ package com.qirsh.controller;
 
 import java.nio.charset.StandardCharsets;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,8 +15,10 @@ import com.qirsh.service.AuthService;
 import com.qirsh.service.AuthService.Link;
 import com.qirsh.service.AuthService.Token;
 import com.qirsh.service.EmailLimit;
+import com.qirsh.util.DeviceName;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,6 +34,7 @@ import jakarta.validation.constraints.Size;
 public class AuthController {
 
     private static final int BCRYPT_MAX_BYTES = 72;
+    private static final String CODE = "From the authenticator app, or a recovery code. Only for someone with two-step login.";
 
     /**
      * Only plain ASCII addresses. Anything fancier, such as quotes or letters that look alike, could be read as
@@ -55,12 +59,14 @@ public class AuthController {
 
     record VerifyRequest(String token,
             @NotBlank(message = "Choose a password.")
-            @Size(min = 8, message = "Use at least 8 characters.") String password) {
+            @Size(min = 8, message = "Use at least 8 characters.") String password,
+            @Schema(description = CODE, nullable = true) String code) {
     }
 
     record LoginRequest(
             @NotBlank(message = "Enter your email.") String email,
-            @NotBlank(message = "Enter your password.") String password) {
+            @NotBlank(message = "Enter your password.") String password,
+            @Schema(description = CODE, nullable = true) String code) {
     }
 
     private final AuthService auth;
@@ -90,19 +96,24 @@ public class AuthController {
     @PostMapping("/verify")
     @Operation(summary = "Use a link: choose a password, and log in",
             description = "Opens the account and its wallet if there is none yet. Every earlier login ends.")
-    Token verify(@Valid @RequestBody VerifyRequest request) {
+    Token verify(@Valid @RequestBody VerifyRequest request, HttpServletRequest http) {
         // BCrypt ignores everything after 72 bytes. A character can take up to 4 bytes, so count bytes.
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw ApiException.badRequest("PASSWORD_TOO_LONG", "This password is too long. Use a shorter one.");
         }
-        return auth.verify(request.token(), request.password());
+        return auth.verify(request.token(), request.password(), request.code(), deviceOf(http));
     }
 
     @PostMapping("/login")
     @Operation(summary = "Log in", description = "After 5 wrong passwords from one network, or 50 from "
             + "everywhere, logins for that email are refused for 15 minutes with TOO_MANY_LOGINS. retryAfterSeconds "
-            + "says how long is left. A new password ends the wait.")
+            + "says how long is left. A new password ends the wait. CODE_NEEDED means that the password is right, and that "
+            + "this account also needs a code. After 5 wrong codes, they are refused for 15 minutes with TOO_MANY_CODES.")
     Token login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return auth.login(request.email(), request.password(), http.getRemoteAddr());
+        return auth.login(request.email(), request.password(), request.code(), http.getRemoteAddr(), deviceOf(http));
+    }
+
+    private static String deviceOf(HttpServletRequest http) {
+        return DeviceName.of(http.getHeader(HttpHeaders.USER_AGENT));
     }
 }

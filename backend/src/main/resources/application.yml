@@ -91,6 +91,10 @@ app:
     most-per-day: 100
     # How often we look for payments that no admin has heard of. They get at most one email an hour.
     tell-admins-every: 5m
+  two-step:
+    # Encrypts what makes people's login codes: 32 random bytes in Base64, such as from `openssl rand -base64 32`. Keep it
+    # safe and never change it, or whoever turned two-step login on can't log in any more.
+    key: ${TWO_STEP_KEY:}
   notices:
     # How often emails that tell someone what happened are sent.
     send-every: 5s

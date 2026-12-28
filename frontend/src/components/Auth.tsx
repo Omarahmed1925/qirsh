@@ -1,10 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
+import { CodeField } from './CodeField';
 import type { Entry } from './LinkPage';
 import { Banner, Button, Field, Heading, Outcome } from './ui';
 import { rich, t } from '../i18n';
 
-type Errors = { email?: string; password?: string; form?: string };
+type Errors = { email?: string; password?: string; code?: string; form?: string };
 
 const WORDS = {
   register: { title: t('Open your wallet'), lede: t('Hold money and send it to anyone who has a Qirsh account.'), ask: t('Already have one?'), other: t('Log in') },
@@ -24,11 +25,17 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
   // The account exists, but nobody has shown that this address is theirs.
   const [unverified, setUnverified] = useState<string | null>(null);
   const [password, setPassword] = useState('');
+  /** Null until the server asks for one: the password was right, and this account has two-step login. */
+  const [code, setCode] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState<'form' | 'link' | null>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const needsCode = code !== null;
+  // The field for it has just appeared.
+  useEffect(() => { if (needsCode) codeInput.current?.focus(); }, [needsCode]);
   /** The other two only ask for an email, and send a link to it. */
   const loggingIn = mode === 'login';
   const words = WORDS[mode];
@@ -42,6 +49,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
     setErrors(found);
     if (found.email) emailInput.current?.focus();
     else if (found.password) passwordInput.current?.focus();
+    else if (found.code) codeInput.current?.focus();
   };
 
   async function run(what: 'form' | 'link', action: () => Promise<void>) {
@@ -55,7 +63,11 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
       if (code === 'EMAIL_NOT_VERIFIED') {
         setUnverified(email.trim());
         setErrors({});
-      } else if (Object.keys(fields).length) show(fields);
+      } else if (code === 'CODE_NEEDED') {
+        setCode('');
+        setErrors({});
+      } else if (code === 'CODE_WRONG' || code === 'TOO_MANY_CODES') show({ code: message });
+      else if (Object.keys(fields).length) show(fields);
       else show({ form: message });
     }
     setBusy(null);
@@ -73,9 +85,10 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
     setChecked(true);
     const found = check(email, password);
     if (Object.keys(found).length) return show(found);
+    if (code !== null && !code.trim()) return show({ code: t('Enter the code from your authenticator app.') });
     void run('form', async () => {
       if (!loggingIn) return sendLink();
-      await api.login(email.trim(), password);
+      await api.login(email.trim(), password, code ?? '');
       onEnter();
     });
   }
@@ -91,6 +104,7 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
     setUnverified(null);
     setErrors({});
     setChecked(false);
+    setCode(null);
   }
 
   if (sentTo) {
@@ -98,6 +112,19 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
       open(loggingIn ? 'register' : mode);
       requestAnimationFrame(() => emailInput.current?.focus());
     }} />;
+  }
+
+  if (code !== null) {
+    return (
+      <form className="auth" key="code" onSubmit={submit} noValidate>
+        <h1>{t('Enter your code')}</h1>
+        <p className="lede">{t('Your password is right. This is the second step.')}</p>
+        <CodeField ref={codeInput} value={code} error={errors.code} onValue={(v) => { setCode(v); setErrors({}); }} />
+        <Button type="submit" busy={busy === 'form'} busyLabel={t('Logging in')}>{t('Log in')}</Button>
+        <p className="swap"><button type="button" className="link" onClick={() => { setPassword(''); open('login'); }}>{t('Use a different account')}</button></p>
+        <div className="outcomes"><Outcome kind="danger" waiting={busy !== null} text={errors.form} /></div>
+      </form>
+    );
   }
 
   return (

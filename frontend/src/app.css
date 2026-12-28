@@ -101,6 +101,11 @@ svg { direction: ltr; }
 .bell .count { position: absolute; top: 0; inset-inline: auto 0; margin: 0; font-size: 0.75rem; }
 @keyframes ring { 20% { rotate: 16deg; } 45% { rotate: -12deg; } 70% { rotate: 6deg; } }
 .inside .account { order: 0; flex: none; margin-top: auto; padding: var(--s6) var(--s3) var(--s1); font-size: var(--text-s); }
+a.account { text-decoration: none; transition: color var(--fast); }
+a.account:hover, a.account[aria-current] { color: var(--ink); }
+a.account:hover { text-decoration: underline; }
+a.account .icon { width: 1.25em; height: 1.25em; margin-inline-end: 0.4em; vertical-align: -0.25em; }
+a.account[aria-current] .icon { color: var(--primary); }
 .inside .side > header > .button { justify-content: flex-start; }
 nav { display: grid; gap: var(--s1); }
 nav a {
@@ -471,7 +476,7 @@ nav a { position: relative; }
 
 /* What belongs together lies on one surface. Nothing inside it gets another. */
 .columns { align-items: start; }
-.columns > .activity, .actions > .held, .titled > .day, .titled.requests > .held, .spending, .jar-list > li, .actions > .money-form, .titled > .money-form, .actions > .my-code {
+.columns > .activity, .actions > .held, .titled > .day, .titled.requests > .held, .spending, .jar-list > li, .actions > .money-form, .titled > .money-form, .actions > .my-code, .part {
   padding: var(--panel); border-radius: var(--radius-panel); background: var(--raised);
 }
 .inside main { --panel: clamp(var(--s4), 2.5vw, var(--s6)); }
@@ -507,6 +512,22 @@ nav a { position: relative; }
 .fresh .who { font-weight: 660; }
 .fresh .face::after { content: ''; position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 28%; height: 28%; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--raised); }
 .titled.requests > .held { margin-top: var(--s6); }
+.part { margin-top: var(--s4); }
+.part > p { margin-top: var(--s2); color: var(--ink-2); }
+.part .row { margin-top: var(--s4); }
+.part .on { display: flex; gap: var(--s2); color: var(--ink); }
+.part .on .icon { flex: none; margin-top: 0.15em; color: var(--money-in); }
+.check { display: grid; justify-items: stretch; gap: var(--s3); margin-top: var(--s4); }
+.check h3 { font-size: 1rem; }
+.check .row { margin-top: 0; }
+.key { padding: var(--s3); border-radius: var(--radius-control); background: var(--page); font-weight: 640; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--s2); }
+.codes li { padding: var(--s2) var(--s3); border-radius: var(--radius-control); background: var(--page); font-weight: 640; letter-spacing: 0.04em; text-align: center; }
+.devices { margin-top: var(--s3); }
+.devices li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); padding-block: var(--s3); border-top: 1px solid var(--line); }
+.devices li > div { flex: 1 1 9rem; min-width: 0; display: grid; }
+.devices .who { font-weight: 640; overflow-wrap: anywhere; }
+.devices time { font-size: var(--text-s); color: var(--ink-2); }
 
 /* ---------- arriving ---------- */
 

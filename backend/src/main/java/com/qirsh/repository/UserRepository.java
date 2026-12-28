@@ -3,6 +3,7 @@ package com.qirsh.repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -48,7 +49,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = "select cast(pg_advisory_xact_lock(13092, 1) as text)", nativeQuery = true)
     String lockAdmins();
 
-    /** Empty unless the account has this status and was verified at exactly this moment. */
-    @Query("select u.role from User u where u.id = :id and u.status = :status and u.emailVerifiedAt = :verifiedAt")
-    Optional<Role> findRole(long id, UserStatus status, Instant verifiedAt);
+    /** Empty unless the account has this status, was verified at exactly this moment, and this login of it wasn't ended. */
+    @Query("""
+            select u.role from User u where u.id = :id and u.status = :status and u.emailVerifiedAt = :verifiedAt
+                and exists (select l.id from Login l where l.id = :login and l.userId = u.id and l.endedAt is null)
+            """)
+    Optional<Role> findRole(long id, UserStatus status, Instant verifiedAt, UUID login);
 }

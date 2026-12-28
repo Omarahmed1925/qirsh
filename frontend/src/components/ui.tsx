@@ -34,7 +34,7 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
   type?: string;
   name: string;
   autoComplete?: string;
-  inputMode?: 'decimal' | 'email';
+  inputMode?: 'decimal' | 'email' | 'numeric';
   dir?: 'auto';
   min?: string;
   max?: string;

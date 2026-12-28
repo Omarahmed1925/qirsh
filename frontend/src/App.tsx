@@ -88,7 +88,7 @@ export function App() {
         }} page={pageOf(hash, person.isAdmin)} entered={entered} coin={coin} toast={toast} closeToast={closeToast}
         say={(text, { stays = false, failed = false, news = false } = {}) => setToast({ id: nextId(), text, stays, failed, news })}
         onReceived={() => setEvent({ id: nextId(), type: 'top-up' })}
-        onLeave={() => leave(null)}
+        onLeave={() => { session.leave(); leave(null); }}
         onMoved={({ transfer, alreadyKnown, balance }) => {
           const id = nextId();
           setToast({ id, text: announce(transfer, alreadyKnown, balance), stays: alreadyKnown });

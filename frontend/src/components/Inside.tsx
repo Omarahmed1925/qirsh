@@ -4,6 +4,7 @@ import { useGlide } from '../motion';
 import type { PayLink } from '../payLink';
 import { useNotifications } from '../useNotifications';
 import { useWallet, type Outcome } from '../useWallet';
+import { Account } from './Account';
 import { ActivityPage } from './ActivityPage';
 import { Admin } from './Admin';
 import { announceHeld } from './HeldPayments';
@@ -20,6 +21,8 @@ const icon = (path: string) => (
   </svg>
 );
 
+const PERSON = icon('M10 10a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 10 10Zm-6 7c.4-3 2.8-4.7 6-4.7s5.6 1.7 6 4.7');
+
 /** The pages after the login, in the order of the navigation. Each one's address is `#` and its name here. */
 const PAGES = {
   wallet: { name: t('Wallet'), icon: icon('M3 6.5v9h14v-9H3Zm0 0L13 3v3.5M13.5 11h.01') },
@@ -29,13 +32,13 @@ const PAGES = {
   admin: { name: t('Admin'), icon: icon('M10 2.5 16.5 5v4.5c0 4-2.7 6.8-6.5 8-3.8-1.2-6.5-4-6.5-8V5L10 2.5Z') },
 };
 /** Reached from the top of the page, and not from the navigation. */
-type OtherPage = 'notifications';
+type OtherPage = 'notifications' | 'account';
 export type PageName = keyof typeof PAGES | OtherPage;
 
 /** The page an address stands for. An unknown one is the wallet, and so is "#admin" for someone who isn't one. */
 export function pageOf(hash: string, isAdmin: boolean): PageName {
   const name = hash.slice(1);
-  if (name === 'notifications') return name;
+  if (name === 'notifications' || name === 'account') return name;
   if (!Object.hasOwn(PAGES, name) || (name === 'admin' && !isAdmin)) return 'wallet';
   return name as PageName;
 }
@@ -102,7 +105,7 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
           </div>
           <nav aria-label={t('Pages')}>
             {/* Glides to the page that is open. */}
-            {page !== 'notifications' && <i className="here" style={{ '--at': pages.indexOf(page) } as CSSProperties} />}
+            {page in PAGES && <i className="here" style={{ '--at': pages.indexOf(page as keyof typeof PAGES) } as CSSProperties} />}
             {pages.map((name) => (
               <a key={name} href={name === 'wallet' ? '#' : `#${name}`} aria-current={name === page ? 'page' : undefined}>
                 {PAGES[name].icon}<span>{PAGES[name].name}</span>
@@ -110,7 +113,7 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
               </a>
             ))}
           </nav>
-          <span className="account">{person.email}</span>
+          <a className="account" href="#account" aria-current={page === 'account' ? 'page' : undefined} aria-label={t('Account and security, {email}', { email: person.email })}>{PERSON}{person.email}</a>
           <ThemeButton />
           <LanguageButton />
           <Button kind="quiet" onClick={onLeave}>{t('Log out')}</Button>
@@ -123,6 +126,7 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
             {page === 'activity' && <ActivityPage state={state} message={message} />}
             {page === 'requests' && <Requests you={person.email} state={state} message={message} say={onDone} onOutcome={onOutcome} />}
             {page === 'jars' && <Jars state={state} message={message} say={onDone} />}
+            {page === 'account' && <Account email={person.email} message={message} say={onDone} />}
             {page === 'notifications' && <Notifications list={news} message={message} />}
             {page === 'admin' && <Admin message={message} onDone={onDone} onFailed={onFailed} />}
           </main>

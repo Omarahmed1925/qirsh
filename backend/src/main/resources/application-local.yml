@@ -7,6 +7,8 @@ spring:
         starttls.required: false
 
 app:
+  two-step:
+    key: ${TWO_STEP_KEY:b25seSBmb3IgYSBkZXZlbG9wZXIncyBjb21wdXRlciE=}   # not a secret: it says "only for a developer's computer!"
   mail:
     app-url: ${APP_URL:http://localhost:5173}
     addresses-per-hour: 1000   # every request comes from this computer

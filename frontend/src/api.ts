@@ -85,6 +85,12 @@ export interface MoneyRequest {
   createdAt: string;
 }
 
+/** One place where the account is logged in. */
+export interface OpenLogin { id: string; device: string; createdAt: string; current: boolean }
+export interface Security { twoStep: boolean; recoveryCodesLeft: number; logins: OpenLogin[] }
+/** For an authenticator app: `link` as a QR code, or `secret` typed in. */
+export interface TwoStepSetup { secret: string; link: string }
+
 /** Something that happened to the wallet. */
 export interface News {
   id: number;
@@ -183,7 +189,7 @@ let token = sessionStorage.getItem(TOKEN);
 let onLoginEnded = () => {};
 
 /** What a login token says about its account. */
-const claimsOf = (login: string): { sub: string; email: string; role?: string } => {
+const claimsOf = (login: string): { sub: string; jti?: string; email: string; role?: string } => {
   const text = atob(login.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'));
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(text, (byte) => byte.charCodeAt(0))));
 };
@@ -195,6 +201,12 @@ export const session = {
     if (token === null) return null;
     const { email, role } = claimsOf(token);
     return { email, isAdmin: role === 'ADMIN' };
+  },
+  /** Ends the login on the server too, so its token is worthless from now on. If that doesn't arrive, it ends within the hour. */
+  leave() {
+    const id = token && claimsOf(token).jti;
+    if (id) request<void>('POST', `/security/logins/${id}/end`).catch(() => {});
+    session.end();
   },
   start(value: string) {
     token = value;
@@ -246,7 +258,7 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
     data.fields && Object.fromEntries(Object.entries(data.fields).map(([name, problem]) => [name, fromServer(problem)])));
 }
 
-const enter = async (action: 'login' | 'verify', body: { password: string; email?: string; token?: string }) => {
+const enter = async (action: 'login' | 'verify', body: { password: string; code: string | null; email?: string; token?: string }) => {
   const { accessToken } = await request<{ accessToken: string }>('POST', `/auth/${action}`, body);
   session.start(accessToken);
 };
@@ -359,10 +371,20 @@ export const alreadyWentThrough = (transfer: Transfer, loaded: Transfer[]) => lo
 export const api = {
   /** Sends an email. The answer doesn't say whether the address already has an account. */
   register: (email: string) => request<{ email: string }>('POST', '/auth/register', { email }),
-  /** `hasWallet`: the link gives that wallet a new password. */
-  checkLink: (token: string) => request<{ email: string; hasWallet: boolean }>('POST', '/auth/link', { token }),
-  verify: (token: string, password: string) => enter('verify', { token, password }),
-  login: (email: string, password: string) => enter('login', { email, password }),
+  /** `hasWallet`: the link gives that wallet a new password. `needsCode`: that takes a code from the authenticator app. */
+  checkLink: (token: string) => request<{ email: string; hasWallet: boolean; needsCode: boolean }>('POST', '/auth/link', { token }),
+  verify: (token: string, password: string, code = '') => enter('verify', { token, password, code: code || null }),
+  login: (email: string, password: string, code = '') => enter('login', { email, password, code: code || null }),
+  security: () => request<Security>('GET', '/security'),
+  startTwoStep: (password: string) => request<TwoStepSetup>('POST', '/security/two-step/start', { password }),
+  /** Returns the recovery codes. They can't be asked for again. */
+  confirmTwoStep: (code: string) =>
+    request<{ recoveryCodes: string[] }>('POST', '/security/two-step/confirm', { code }).then(({ recoveryCodes }) => recoveryCodes),
+  newRecoveryCodes: (password: string, code: string) =>
+    request<{ recoveryCodes: string[] }>('POST', '/security/two-step/recovery-codes', { password, code }).then(({ recoveryCodes }) => recoveryCodes),
+  stopTwoStep: (password: string, code: string) => request<void>('POST', '/security/two-step/stop', { password, code }),
+  endLogin: (id: string) => request<void>('POST', `/security/logins/${id}/end`),
+  endOtherLogins: () => request<void>('POST', '/security/logins/end-others'),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
   /** The emails of the people you pay often, at most 3. */

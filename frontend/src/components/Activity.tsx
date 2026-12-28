@@ -32,7 +32,7 @@ export function announce(t: Transfer, alreadyKnown: boolean, balance: number) {
 export const time = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', hour12: true });
 const day = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
-function dayName(iso: string) {
+export function dayName(iso: string) {
   const date = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today);

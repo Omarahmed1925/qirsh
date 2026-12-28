@@ -40,14 +40,16 @@ import com.qirsh.repository.LoginAttemptsRepository;
 import com.qirsh.repository.SentEmailRepository;
 import com.qirsh.repository.UserRepository;
 import com.qirsh.repository.WalletRepository;
+import com.qirsh.service.TwoStepService.Asked;
 import com.qirsh.util.NetworkPlace;
 import com.qirsh.util.WaitTime;
 
 @Service
 public class AuthService {
 
-    /** Who a link is for. {@code hasWallet} means that it gives that wallet a new password. */
-    public record Link(String email, boolean hasWallet) {
+    /** Who a link is for. {@code hasWallet} means that it gives that wallet a new password, and {@code needsCode} that
+     * this takes a code from an authenticator app. */
+    public record Link(String email, boolean hasWallet, boolean needsCode) {
     }
 
     public record Token(String accessToken, long expiresInSeconds) {
@@ -67,6 +69,8 @@ public class AuthService {
     private final SentEmailRepository emails;
     private final LoginAttemptsRepository attempts;
     private final ScheduledPaymentService planned;
+    private final TwoStepService twoStep;
+    private final LoginService logins;
     private final Mailer mailer;
     private final TransactionTemplate transaction;
     private final PasswordEncoder passwords;
@@ -76,13 +80,15 @@ public class AuthService {
     private final String unknownUserHash;
 
     AuthService(UserRepository users, WalletRepository wallets, SentEmailRepository emails,
-            LoginAttemptsRepository attempts, ScheduledPaymentService planned, Mailer mailer, TransactionTemplate transaction,
-            PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties, SecretKey key) {
+            LoginAttemptsRepository attempts, ScheduledPaymentService planned, TwoStepService twoStep,
+            LoginService logins, Mailer mailer, TransactionTemplate transaction, PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties, SecretKey key) {
         this.users = users;
         this.wallets = wallets;
         this.emails = emails;
         this.attempts = attempts;
         this.planned = planned;
+        this.twoStep = twoStep;
+        this.logins = logins;
         this.mailer = mailer;
         this.transaction = transaction;
         this.passwords = passwords;
@@ -144,14 +150,17 @@ public class AuthService {
         SentEmail link = findLink(token);
         User owner = users.findByEmail(link.getEmail()).orElse(null);
         requireUsable(link, owner);
-        return new Link(link.getEmail(), owner != null && owner.getEmailVerifiedAt() != null);
+        return new Link(link.getEmail(), owner != null && owner.getEmailVerifiedAt() != null,
+                owner != null && twoStep.guardsNewPassword(owner.getId()));
     }
 
     /**
      * Uses a link: opens the account and its wallet, or gives the account that is there a new password. That one keeps
-     * its wallet, and every login from before ends.
+     * its wallet, and every login from before ends. If it has two-step login, that takes a code too: otherwise whoever got
+     * into the inbox would need nothing else.
      */
-    public Token verify(String token, String password) {
+    public Token verify(String token, String password, String code, String device) {
+        requireCodeForLink(token, code);
         User user = transaction.execute(tx -> {
             SentEmail link = findLink(token);
             // Of two requests for one address, the second waits here and then finds the link used.
@@ -169,11 +178,23 @@ public class AuthService {
                 wallets.save(new Wallet(users.save(owner)));
             } else {
                 planned.stopAllOf(owner.getId(), owner.getEmail());
+                logins.endAll(owner.getId());
+                twoStep.undoIfNew(owner.getId());
             }
             clear(hash(link.getEmail())); // The counts per place end by themselves: see placeHash.
             return owner;
         });
-        return logIn(user);
+        requireUsable(user);
+        return issueToken(user, device);
+    }
+
+    private void requireCodeForLink(String token, String code) {
+        SentEmail link = findLink(token);
+        User owner = users.findByEmail(link.getEmail()).orElse(null);
+        requireUsable(link, owner);
+        if (owner != null && twoStep.guardsNewPassword(owner.getId())) {
+            twoStep.requireCode(owner, code, Asked.NEW_PASSWORD);
+        }
     }
 
     private SentEmail findLink(String token) {
@@ -192,13 +213,36 @@ public class AuthService {
         }
     }
 
-    /**
-     * Not one transaction: the count has to stay when the login is refused, and BCrypt is slow, so we don't hold a
-     * database connection while it runs.
-     */
-    public Token login(String email, String password, String ip) {
+    /** The code is only asked for once the password is right, so nobody learns who has two-step login. */
+    public Token login(String email, String password, String code, String ip, String device) {
         String address = normalize(email);
         User user = users.findByEmail(address).orElse(null);
+        if (!isPassword(address, user, password, ip)) {
+            throw ApiException.unauthorized("BAD_CREDENTIALS", "The email or password is wrong.");
+        }
+        requireUsable(user);
+        twoStep.requireCode(user, code, Asked.LOGIN);
+        return issueToken(user, device);
+    }
+
+    /** For what someone who finds an open login must not be able to do. */
+    public void requirePassword(long userId, String password, String ip) {
+        User user = users.findById(userId).orElseThrow();
+        if (!isPassword(user.getEmail(), user, password, ip)) {
+            throw ApiException.unprocessable("PASSWORD_WRONG", "This isn't your password.");
+        }
+    }
+
+    public void requirePasswordAndCode(long userId, String password, String code, String ip) {
+        requirePassword(userId, password, ip);
+        twoStep.requireCode(users.findById(userId).orElseThrow(), code, Asked.SETTINGS);
+    }
+
+    /**
+     * Not one transaction: the count has to stay when the password is wrong, and BCrypt is slow, so we don't hold a
+     * database connection while it runs.
+     */
+    private boolean isPassword(String address, User user, String password, String ip) {
         String everywhere = hash(address);
         String place = placeHash(address, user, ip);
         // Counted as wrong before checking, so of many guesses at once only the allowed number is checked.
@@ -207,13 +251,13 @@ public class AuthService {
         boolean matches = passwords.matches(password, user == null ? unknownUserHash : user.getPasswordHash());
         if (user == null || !matches) {
             requireNoWait.run();
-            throw ApiException.unauthorized("BAD_CREDENTIALS", "The email or password is wrong.");
+            return false;
         }
         transaction.executeWithoutResult(tx -> {
             clear(everywhere);
             clear(place);
         });
-        return logIn(user);
+        return true;
     }
 
     /** Returns a check that refuses if the next login has to wait. Both rows are always locked in the same order. */
@@ -270,14 +314,13 @@ public class AuthService {
         }
     }
 
-    private Token logIn(User user) {
+    private static void requireUsable(User user) {
         if (!user.isActive()) {
             throw ApiException.unauthorized("ACCOUNT_SUSPENDED", "This account is suspended.");
         }
         if (user.getEmailVerifiedAt() == null) {
             throw ApiException.unauthorized("EMAIL_NOT_VERIFIED", "We need to check that this email is yours.");
         }
-        return issueToken(user);
     }
 
     public static String normalize(String email) {
@@ -300,16 +343,19 @@ public class AuthService {
         }
     }
 
-    private Token issueToken(User user) {
+    private Token issueToken(User user, String device) {
         Instant now = Instant.now();
+        Instant end = now.plus(properties.ttl());
         var claims = JwtClaimsSet.builder()
+                // Checked on every request too, so a login can be ended.
+                .id(logins.open(user.getId(), device, now, end).toString())
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
                 .claim("role", users.powersOf(user.getId(), user.getRole()).name())
                 // Checked on every request, so a token from before the address was verified never works.
                 .claim(JwtConfig.VERIFIED_AT, user.getEmailVerifiedAt().toEpochMilli())
                 .issuedAt(now)
-                .expiresAt(now.plus(properties.ttl()))
+                .expiresAt(end)
                 .build();
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwt.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

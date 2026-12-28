@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = { "APP_URL=http://localhost:5173",
+        "app.two-step.key=b25seSBmb3IgYSBkZXZlbG9wZXIncyBjb21wdXRlciE=",
         // The tests run these themselves.
         "app.notices.send-every=1h", "app.scheduled-payments.pay-every=1h", "app.review.tell-admins-every=1h",
         // Above what the tests about many payments at once need.
