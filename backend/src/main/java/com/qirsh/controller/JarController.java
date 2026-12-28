@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,11 +39,20 @@ public class JarController {
             @Schema(example = "New laptop")
             @NotBlank(message = "Give the jar a name.")
             @Pattern(regexp = ReasonRequest.NO_CONTROL_CHARACTERS, message = "Use plain text, without tabs or line breaks.")
-            @CodePointLength(max = 40, message = "Use at most 40 characters.") String name) {
+            @CodePointLength(max = 40, message = "Use at most 40 characters.") String name,
+            @Schema(description = "What you want to save, in whole piasters. Optional", example = "500000")
+            @Positive(message = "The amount must be more than zero.")
+            @Max(value = TransferController.MAX_AMOUNT, message = "A goal can be at most 1,000,000 EGP.") Long goal) {
 
         NewJar {
             name = name == null ? null : name.strip();
         }
+    }
+
+    record Goal(
+            @Schema(description = "Whole piasters. Null takes the goal away", example = "500000")
+            @Positive(message = "The amount must be more than zero.")
+            @Max(value = TransferController.MAX_AMOUNT, message = "A goal can be at most 1,000,000 EGP.") Long goal) {
     }
 
     record JarAmount(
@@ -77,7 +87,15 @@ public class JarController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Start a savings jar", description = "At most 10, each with a name of its own.")
     JarResponse create(@AuthenticationPrincipal Jwt login, @Valid @RequestBody NewJar jar) {
-        return service.create(walletOf(login), jar.name());
+        return service.create(walletOf(login), jar.name(), jar.goal());
+    }
+
+    @PutMapping("/jars/{id}/goal")
+    @Operation(summary = "Set, change or take away what you want to save in a jar", description = "It moves no money.")
+    JarList setGoal(@AuthenticationPrincipal Jwt login, @PathVariable long id, @Valid @RequestBody Goal request) {
+        long wallet = walletOf(login);
+        service.setGoal(id, wallet, request.goal());
+        return new JarList(service.list(wallet));
     }
 
     @PostMapping("/jars/{id}/put-in")

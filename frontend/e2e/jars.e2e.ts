@@ -87,6 +87,31 @@ test('what is wrong is said at its field', async ({ page, alice }) => {
   await says(page, 'You have 50.00 EGP. Enter that or less.');
 });
 
+test('a jar shows how far its goal is', async ({ page, alice }) => {
+  await addMoney(alice, 500);
+  await openJars(page, alice);
+  await button(page, 'Start a jar').click();
+  await field(page, 'Name').fill('Laptop');
+  await field(page, 'Goal').fill('0');
+  await button(page, 'Start jar').click();
+  await says(page, 'The amount must be more than zero.');
+  await field(page, 'Goal').fill('200');
+  await button(page, 'Start jar').click();
+  await says(page, '0% of 200.00 EGP. 200.00 EGP to go.');
+  await move(page, 'Laptop', 'in', '199.99');
+  await says(page, '99% of 200.00 EGP. 0.01 EGP to go.');
+  await move(page, 'Laptop', 'in', '10');
+  await says(page, 'You reached your goal for Laptop');
+  await says(page, 'You reached your goal of 200.00 EGP.');
+  await act(page, 'Laptop', 'Change goal');
+  await expect(field(page, 'Goal')).toHaveValue('200.00');
+  await field(page, 'Goal').fill('');
+  await button(page, 'Save goal').click();
+  await says(page, 'Laptop has no goal now');
+  await expect(jar(page, 'Laptop').getByRole('button', { name: /^Set a goal/ })).toBeFocused();
+  await expect(jar(page, 'Laptop').locator('.goal')).toHaveCount(0);
+});
+
 test.describe('with motion', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 

@@ -23,6 +23,9 @@ public class Jar implements Persistable<Long> {
 
     private String name;
 
+    /** Piasters, or null. */
+    private Long goal;
+
     @Column(name = "created_at", updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -32,10 +35,15 @@ public class Jar implements Persistable<Long> {
     protected Jar() {
     }
 
-    public Jar(long walletId, long ownerWalletId, String name) {
+    public Jar(long walletId, long ownerWalletId, String name, Long goal) {
         this.walletId = walletId;
         this.ownerWalletId = ownerWalletId;
         this.name = name;
+        this.goal = goal;
+    }
+
+    public void setGoal(Long goal) {
+        this.goal = goal;
     }
 
     /** Only for a jar whose wallet is locked and empty. */

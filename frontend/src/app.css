@@ -239,6 +239,15 @@ nav a { position: relative; }
 .jar-money h2 { overflow-wrap: anywhere; }
 .jar-amount { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
 .jar-amount small { font-family: var(--font); font-size: 0.55em; font-weight: 560; color: var(--ink-2); }
+.goal { margin-top: var(--s4); }
+.goal p { display: flex; gap: var(--s2); margin-top: var(--s2); font-size: var(--text-s); color: var(--ink-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.goal .icon { flex: none; color: var(--money-in); animation: pop var(--slow) var(--ease-drop) both; }
+.goal[data-reached='true'] p { color: var(--ink); font-weight: 560; }
+.track { height: 0.625rem; border-radius: 1rem; background: var(--page); box-shadow: inset 0 0 0 1px var(--control); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: inline-size var(--slow) var(--ease); animation: fill-up var(--slow) var(--ease) backwards; }
+.goal[data-reached='true'] .track i { background: var(--money-in); }
+@keyframes fill-up { from { inline-size: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(0.4) rotate(-20deg); } }
 .jar-actions { grid-column: 1 / -1; }
 .jar-actions .button.quiet { padding-inline: var(--s2); }
 
@@ -246,13 +255,14 @@ nav a { position: relative; }
 .cash { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4) var(--s6); margin-top: var(--s3); }
 .cash li { display: grid; gap: var(--s1); font-size: var(--text-s); font-weight: 560; font-variant-numeric: tabular-nums; }
 .cash .rest { align-self: end; color: var(--ink-2); }
-.pile { display: flex; }
+/* As large beside each other as real ones: --size is a part of the largest note, or of the largest coin. */
+.pile { --piece: calc(min(8.25rem, 60cqi) * var(--size)); display: flex; align-items: center; }
+.coins .pile { --piece: calc(min(2.75rem, 40cqi) * var(--size)); }
 /* A pile of 5 is as wide as its jar's column at most, however large the text is. */
-.piece { display: block; width: min(8.25rem, 60cqi); }
-.piece.round { width: min(2.75rem, 40cqi); }
+.piece { display: block; width: var(--piece); }
 .drawn { flex: none; animation: drop var(--slow) calc(var(--fast) * var(--turn) * 0.45) var(--ease-drop) backwards; transition: translate var(--medium) var(--ease); }
-.drawn + .drawn { margin-inline-start: calc(min(1.25rem, 10cqi) - min(8.25rem, 60cqi)); }
-.coins .drawn + .drawn { margin-inline-start: calc(min(1rem, 15cqi) - min(2.75rem, 40cqi)); }
+.drawn + .drawn { margin-inline-start: calc(min(1.25rem, 10cqi) - var(--piece)); }
+.coins .drawn + .drawn { margin-inline-start: calc(min(1rem, 15cqi) - var(--piece)); }
 .cash li:hover .drawn { translate: 0 -0.25rem; }
 @keyframes drop { from { opacity: 0; transform: translateY(-9rem) rotate(-14deg); } 55% { opacity: 1; } }
 @keyframes into-jar { from { opacity: 0; transform: translateY(-70px); } }

@@ -48,18 +48,12 @@
 
 /* Real money looks the same in the light and in the dark: the paper and the print of each note, and the metals. */
 :root {
-  --note-200: #d3c899;
-  --note-200-print: #59501f;
-  --note-100: #c2b3d6;
-  --note-100-print: #47336f;
-  --note-50: #dfab9d;
-  --note-50-print: #74292c;
-  --note-20: #b3cd9f;
-  --note-20-print: #2c5325;
-  --note-10: #ecc48f;
-  --note-10-print: #83430f;
-  --note-5: #a5cfcb;
-  --note-5-print: #1c5557;
+  --note-200: #ebe4c3; --note-200-print: #4d4766; --note-200-main: #62905a; --note-200-ink: #a8543a;
+  --note-100: #ece3d3; --note-100-print: #4a4143; --note-100-main: #2f8a90; --note-100-ink: #8a3f48;
+  --note-50: #dedae4; --note-50-print: #474a5c; --note-50-main: #cc5a35; --note-50-ink: #7c4a72;
+  --note-20: #d5eee0; --note-20-print: #2b4f55; --note-20-main: #58b397; --note-20-ink: #1f7a67;
+  --note-10: #fadcc0; --note-10-print: #4b4568; --note-10-main: #e87245; --note-10-ink: #bd4420;
+  --note-5: #e2e6d3; --note-5-print: #3a4560; --note-5-main: #6a86ad; --note-5-ink: #5b7040;
   --brass: #dcbc5e;
   --steel: #cdd3d8;
   --coin-print: #4a4230;

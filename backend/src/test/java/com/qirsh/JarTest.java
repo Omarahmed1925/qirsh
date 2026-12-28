@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -54,6 +55,25 @@ class JarTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.items[0].kind").value("FROM_JAR")).andExpect(jsonPath("$.items[0].jar").value("Laptop"))
                 .andExpect(jsonPath("$.items[1].kind").value("TO_JAR")).andExpect(jsonPath("$.items[1].counterparty").isEmpty())
                 .andExpect(jsonPath("$.items[2].kind").value("TOP_UP")).andExpect(jsonPath("$.items[2].jar").isEmpty());
+    }
+
+    @Test
+    void aJarCanHaveAGoal() throws Exception {
+        long jar = ((Number) read(mvc.perform(as(alice, post("/jars")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Trip\",\"goal\":500000}")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.goal").value(500_000)), "$.id")).longValue();
+        newJar(alice, "Laptop");
+        goal(alice, jar, "100").andExpect(status().isOk()).andExpect(jsonPath("$.items[0].goal").value(100))
+                .andExpect(jsonPath("$.items[1].goal").isEmpty());
+        // Reaching it, or passing it, stops nothing.
+        move(alice, jar, "put-in", 5_000).andExpect(jsonPath("$.jars[0].goal").value(100));
+        goal(alice, jar, "null").andExpect(jsonPath("$.items[0].goal").isEmpty()).andExpect(jsonPath("$.items[0].balance").value(5_000));
+        for (String wrong : new String[] { "0", "-1", "100000001" }) {
+            goal(alice, jar, wrong).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fields.goal").isNotEmpty());
+        }
+        refused(goal(bob, jar, "100"), 404, "JAR_NOT_FOUND");
+        close(alice, jar);
+        refused(goal(alice, jar, "100"), 404, "JAR_NOT_FOUND");
     }
 
     @Test
@@ -233,6 +253,11 @@ class JarTest extends ApiTestSupport {
     private ResultActions move(String token, long jar, String way, long amount, UUID key) throws Exception {
         return mvc.perform(as(token, post("/jars/" + jar + "/" + way)).header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":" + amount + "}"));
+    }
+
+    private ResultActions goal(String token, long jar, String goal) throws Exception {
+        return mvc.perform(as(token, put("/jars/" + jar + "/goal")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"goal\":" + goal + "}"));
     }
 
     private ResultActions close(String token, long jar) throws Exception {

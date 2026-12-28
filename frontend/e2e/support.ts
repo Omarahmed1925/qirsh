@@ -158,7 +158,7 @@ export const test = base.extend<Options & Fixtures>({
 // ---------- the app ----------
 
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason' | 'Note' | 'From' | 'Name' | 'Split with' | 'Whole bill') => page.getByLabel(label, { exact: true });
+export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason' | 'Note' | 'From' | 'Name' | 'Split with' | 'Whole bill' | 'Goal') => page.getByLabel(label, { exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 type AppPage = 'Wallet' | 'Activity' | 'Requests' | 'Jars' | 'Admin';
 export const pageLink = (page: Page, name: AppPage) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) });

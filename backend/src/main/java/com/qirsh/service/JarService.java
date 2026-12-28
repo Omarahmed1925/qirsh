@@ -38,7 +38,7 @@ public class JarService {
     }
 
     @Transactional
-    public JarResponse create(long ownerId, String name) {
+    public JarResponse create(long ownerId, String name, Long goal) {
         // Of two jars made at once, the second waits here and then sees the first.
         if (!lock(ownerId).isActive()) {
             throw frozen();
@@ -51,8 +51,16 @@ public class JarService {
                     "You can have " + MOST_JARS + " jars at most. Empty one and close it first.");
         }
         Wallet wallet = wallets.save(Wallet.forJar());
-        Jar jar = jars.save(new Jar(wallet.getId(), ownerId, name));
-        return new JarResponse(jar.getId(), name, 0, jar.getCreatedAt());
+        Jar jar = jars.save(new Jar(wallet.getId(), ownerId, name, goal));
+        return new JarResponse(jar.getId(), name, 0, goal, jar.getCreatedAt());
+    }
+
+    /** Null for none. */
+    @Transactional
+    public void setGoal(long jarId, long ownerId, Long goal) {
+        lockBoth(jarId, ownerId);
+        requireOpen(jarId);
+        jars.findById(jarId).orElseThrow().setGoal(goal);
     }
 
     @Transactional

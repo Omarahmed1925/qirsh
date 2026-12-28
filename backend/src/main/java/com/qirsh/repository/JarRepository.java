@@ -13,7 +13,7 @@ public interface JarRepository extends JpaRepository<Jar, Long> {
     // These read plain values, so no wallet is loaded before it is locked.
 
     @Query("""
-            select new com.qirsh.dto.JarResponse(j.walletId, j.name, w.balance, j.createdAt)
+            select new com.qirsh.dto.JarResponse(j.walletId, j.name, w.balance, j.goal, j.createdAt)
             from Jar j join Wallet w on w.id = j.walletId
             where j.ownerWalletId = :ownerId and j.closedAt is null order by j.walletId
             """)

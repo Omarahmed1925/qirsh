@@ -50,6 +50,8 @@ export interface Jar {
   id: number;
   name: string;
   balance: number;
+  /** What the owner wants to save. */
+  goal: number | null;
   createdAt: string;
 }
 
@@ -421,7 +423,9 @@ export const api = {
   /** The last 6 months, newest first. */
   spending: () => request<{ months: MonthSpending[] }>('GET', '/spending').then(({ months }) => months),
   jars: () => request<{ items: Jar[] }>('GET', '/jars').then(({ items }) => items),
-  createJar: (name: string) => request<Jar>('POST', '/jars', { name }),
+  createJar: (name: string, goal: number | null) => request<Jar>('POST', '/jars', { name, goal }),
+  /** Null takes it away. */
+  setGoal: (jarId: number, goal: number | null) => request<{ items: Jar[] }>('PUT', `/jars/${jarId}/goal`, { goal }).then(({ items }) => items),
   putIn: (jarId: number, amount: number) =>
     pay(`into jar ${jarId}`, amount, (key) => request<{ jars: Jar[] }>('POST', `/jars/${jarId}/put-in`, { amount }, key)),
   takeOut: (jarId: number, amount: number) =>

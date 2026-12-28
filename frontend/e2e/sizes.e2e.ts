@@ -48,6 +48,10 @@ test('jars in every size, with every note and coin', async ({ page, alice }) => 
   await expect(cash(page, name)).toHaveCount(11);
   await expect(cash(page, name).last()).toHaveText('2 more piasters');
   await expect(jar(page, name).locator('.pile').first().locator('.drawn'), 'a large pile is not drawn whole').toHaveCount(5);
+  await act(page, name, 'Set a goal');
+  await fitsEverywhere(page, page.locator('.money-form'));
+  await field(page, 'Goal').fill('1000000');
+  await button(page, 'Save goal').click();
   await fitsEverywhere(page, jar(page, name));
   await act(page, name, 'Close jar');
   await fitsEverywhere(page, page.locator('.question'));

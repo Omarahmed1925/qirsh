@@ -1,14 +1,48 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, api, type Jar } from '../api';
 import { ignoreHeldKey } from '../keys';
-import { formatAmount } from '../money';
+import { amountProblem, formatAmount, parseAmount } from '../money';
 import type { WalletState } from '../useWallet';
 import { Cash, JarPicture } from './Cash';
 import { QuickForm } from './QuickForm';
-import { AlertIcon, Button, Heading } from './ui';
+import { AlertIcon, Button, DoneIcon, Field, Heading } from './ui';
 import { t } from '../i18n';
 
-type Doing = 'in' | 'out' | 'close';
+/** The largest goal, like the largest amount that moves at a time. */
+const MOST = 100_000_000;
+
+type Doing = 'in' | 'out' | 'goal' | 'close';
+
+/** The field for a goal, in both forms. `read` gives undefined when it's wrong, and then the field says so. */
+function useGoal(before: number | null) {
+  const [text, setText] = useState(before ? formatAmount(before) : '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = () => {
+    const wrong = !text.trim() ? null : parseAmount(text)! > MOST ? t('A goal can be at most 1,000,000 EGP.') : amountProblem(text);
+    setProblem(wrong);
+    return wrong ? undefined : parseAmount(text);
+  };
+  const field = (
+    <Field name="goal" label={t('Goal')} inputMode="decimal" suffix={t('EGP')} autoComplete="off" value={text} error={problem}
+      hint={before ? t('Leave it empty to have no goal.') : t('Optional. How much do you want to save?')}
+      onValue={(value) => { setText(value); setProblem(null); }} />
+  );
+  return { field, read };
+}
+
+/** How far a jar is. The bar fills up again only when the amount changes. */
+function Goal({ balance, goal }: { balance: number; goal: number }) {
+  const reached = balance >= goal;
+  // Rounded down, so it says 100% only when it's true.
+  const percent = Math.min(100, Math.floor((balance / goal) * 100));
+  return (
+    <div className="goal" data-reached={reached}>
+      <div className="track" aria-hidden="true"><i style={{ inlineSize: `${percent}%` }} /></div>
+      <p>{reached ? <><DoneIcon /> <span>{t('You reached your goal of {amount} EGP.', { amount: formatAmount(goal) })}</span></>
+        : <span>{t('{percent}% of {goal} EGP. {left} EGP to go.', { percent, goal: formatAmount(goal), left: formatAmount(goal - balance) })}</span>}</p>
+    </div>
+  );
+}
 
 /** The savings jars: money that is put aside, shown as the notes and coins it would be. */
 export function Jars({ state, message, say }: { state: WalletState; message: ReactNode; say: (text: string) => void }) {
@@ -49,15 +83,11 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
       {frozen && <p className="banner"><AlertIcon /> {t('Your wallet is frozen, so no money can go in or out.')}</p>}
       {!wallet && !failure && <div className="skeleton" role="status" aria-label={t('Loading your jars')}><i className="tall" /><i className="tall" /></div>}
       {wallet && (starting ? (
-        <QuickForm title={t('Start a jar')} fields={{ name: t('Name') }} submit={t('Start jar')} busyLabel={t('Starting')}
-          errorsAt={{ JAR_EXISTS: 'name' }} onCheck={state.load} onCancel={() => close('start')}
-          onSubmit={async ({ name }) => {
-            const jar = await api.createJar(name);
-            state.setJars([...jars, jar]);
-            back.current = `in-${jar.id}`; // the next thing to do
-            setStarting(false);
-            say(t('Started {name}', { name: jar.name }));
-          }} />
+        <NewJar state={state} onCancel={() => close('start')} onDone={(jar) => {
+          back.current = `in-${jar.id}`; // the next thing to do
+          setStarting(false);
+          say(t('Started {name}', { name: jar.name }));
+        }} />
       ) : (
         <div className="row" data-opener="start">
           <Button kind={jars.length ? 'secondary' : 'primary'} disabled={frozen} onClick={() => { setDoing(null); setStarting(true); }}>{t('Start a jar')}</Button>
@@ -72,6 +102,7 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
                 <h2><bdi>{jar.name}</bdi></h2>
                 <p className="jar-amount">{formatAmount(jar.balance)} <small>{t('EGP')}</small></p>
                 <Cash amount={jar.balance} />
+                {jar.goal && <Goal balance={jar.balance} goal={jar.goal} />}
                 {jar.balance === 0 && <p className="note">{t('Empty for now.')}</p>}
               </div>
               <div className="jar-actions">
@@ -80,12 +111,12 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
                       onDone={(text, gone) => { close(gone ? 'start' : `${doing.what}-${jar.id}`); say(text); }} />
                   : (
                     <div className="row">
-                      {([['in', t('Put money in')], ['out', t('Take money out')], ['close', t('Close jar')]] as const)
+                      {([['in', t('Put money in')], ['out', t('Take money out')], ['goal', jar.goal ? t('Change goal') : t('Set a goal')], ['close', t('Close jar')]] as const)
                         .filter(([what]) => what !== 'out' || jar.balance > 0).map(([what, name]) => (
                           <span key={what} data-opener={`${what}-${jar.id}`}>
-                            <Button kind={what === 'close' ? 'quiet' : 'secondary'} disabled={frozen}
+                            <Button kind={what === 'close' || what === 'goal' ? 'quiet' : 'secondary'} disabled={frozen}
                               onClick={() => { setStarting(false); setDoing({ id: jar.id, what }); }}>
-                              {name}<span className="sr-only"> {what === 'in' ? t('to {name}', { name: jar.name }) : what === 'out' ? t('of {name}', { name: jar.name }) : jar.name}</span>
+                              {name}<span className="sr-only"> {what === 'in' || what === 'goal' ? t('to {name}', { name: jar.name }) : what === 'out' ? t('of {name}', { name: jar.name }) : jar.name}</span>
                             </Button>
                           </span>
                         ))}
@@ -100,6 +131,38 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
   );
 }
 
+function NewJar({ state, onDone, onCancel }: { state: WalletState; onDone: (jar: Jar) => void; onCancel: () => void }) {
+  const goal = useGoal(null);
+  return (
+    <QuickForm title={t('Start a jar')} fields={{ name: t('Name') }} submit={t('Start jar')} busyLabel={t('Starting')}
+      errorsAt={{ JAR_EXISTS: 'name' }} onCheck={state.load} onCancel={onCancel}
+      onSubmit={async ({ name }) => {
+        const amount = goal.read();
+        if (amount === undefined) return false;
+        const jar = await api.createJar(name, amount);
+        state.setJars([...state.jars, jar]);
+        onDone(jar);
+      }}>
+      {goal.field}
+    </QuickForm>
+  );
+}
+
+function GoalForm({ jar, state, onDone, onCancel }: { jar: Jar; state: WalletState; onDone: (text: string) => void; onCancel: () => void }) {
+  const goal = useGoal(jar.goal);
+  return (
+    <QuickForm title={jar.goal ? t('Change goal') : t('Set a goal')} fields={{}} submit={t('Save goal')} busyLabel={t('Saving')} onCancel={onCancel}
+      onSubmit={async () => {
+        const amount = goal.read();
+        if (amount === undefined) return false;
+        state.setJars(await api.setGoal(jar.id, amount));
+        onDone(amount === null ? t('{name} has no goal now', { name: jar.name }) : t('The goal of {name} is {amount} EGP', { name: jar.name, amount: formatAmount(amount) }));
+      }}>
+      {goal.field}
+    </QuickForm>
+  );
+}
+
 function JarForm({ jar, what, state, onDone, onCancel }: {
   jar: Jar;
   what: Doing;
@@ -109,6 +172,7 @@ function JarForm({ jar, what, state, onDone, onCancel }: {
 }) {
   const balance = state.wallet?.balance ?? 0;
   if (what === 'close') return <CloseJar jar={jar} state={state} onDone={(text) => onDone(text, true)} onCancel={onCancel} />;
+  if (what === 'goal') return <GoalForm jar={jar} state={state} onDone={(text) => onDone(text, false)} onCancel={onCancel} />;
   const putting = what === 'in';
   const most = putting ? balance : jar.balance;
   const have = putting ? t('You have {amount} EGP.', { amount: formatAmount(most) }) : t('This jar has {amount} EGP.', { amount: formatAmount(most) });
@@ -121,7 +185,8 @@ function JarForm({ jar, what, state, onDone, onCancel }: {
         const answer = await (putting ? api.putIn(jar.id, amount) : api.takeOut(jar.id, amount));
         state.setJars(answer.jars);
         void state.load();
-        onDone(putting ? t('Put {amount} EGP in {name}', { amount: formatAmount(amount), name: jar.name }) : t('Took {amount} EGP out of {name}', { amount: formatAmount(amount), name: jar.name }), false);
+        const reached = putting && jar.goal && jar.balance < jar.goal && jar.balance + amount >= jar.goal;
+        onDone(reached ? t('You reached your goal for {name}', { name: jar.name }) : putting ? t('Put {amount} EGP in {name}', { amount: formatAmount(amount), name: jar.name }) : t('Took {amount} EGP out of {name}', { amount: formatAmount(amount), name: jar.name }), false);
       }} />
   );
 }
