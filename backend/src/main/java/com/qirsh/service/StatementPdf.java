@@ -26,6 +26,7 @@ import org.openpdf.text.pdf.PdfWriter;
 
 import com.qirsh.dto.Statement;
 import com.qirsh.dto.Statement.Line;
+import com.qirsh.util.Money;
 
 /** A statement to keep, print or send: the totals, then a table that continues over as many A4 pages as it needs. */
 public final class StatementPdf {
@@ -148,7 +149,7 @@ public final class StatementPdf {
     }
 
     private static void total(PdfPTable table, String name, long amount, Font font) {
-        row(table, cell(name, font, Element.ALIGN_LEFT), cell(amount(amount) + " EGP", font, Element.ALIGN_RIGHT));
+        row(table, cell(name, font, Element.ALIGN_LEFT), cell(Money.format(amount) + " EGP", font, Element.ALIGN_RIGHT));
     }
 
     /** A table too. A paragraph would come before the totals when the text is copied or read aloud. */
@@ -171,9 +172,9 @@ public final class StatementPdf {
         for (Line line : statement.lines()) {
             row(table, cell(DATE_AND_TIME.format(line.time()), CELL, Element.ALIGN_LEFT),
                     cell(line.description(), CELL, Element.ALIGN_LEFT),
-                    cell(line.in() == 0 ? "" : amount(line.in()), CELL, Element.ALIGN_RIGHT),
-                    cell(line.out() == 0 ? "" : amount(line.out()), CELL, Element.ALIGN_RIGHT),
-                    cell(amount(line.balance()), CELL, Element.ALIGN_RIGHT));
+                    cell(line.in() == 0 ? "" : Money.format(line.in()), CELL, Element.ALIGN_RIGHT),
+                    cell(line.out() == 0 ? "" : Money.format(line.out()), CELL, Element.ALIGN_RIGHT),
+                    cell(Money.format(line.balance()), CELL, Element.ALIGN_RIGHT));
         }
         return table;
     }
@@ -210,11 +211,5 @@ public final class StatementPdf {
     /** Anything the font doesn't have becomes a question mark, so it is seen to be missing and never stops the file. */
     private static String printable(String text) {
         return new String(text.getBytes(PRINTABLE), PRINTABLE);
-    }
-
-    /** 125075 → "1,250.75" */
-    private static String amount(long piasters) {
-        return (piasters < 0 ? "-" : "")
-                + String.format(Locale.ROOT, "%,d.%02d", Math.abs(piasters / 100), Math.abs(piasters % 100));
     }
 }

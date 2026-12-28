@@ -238,8 +238,8 @@ class ReversalTest extends ApiTestSupport {
         long payment = idOf(send(alice, bobEmail, "1000"));
         String insert = """
                 insert into transfers (from_wallet_id, to_wallet_id, amount, idempotency_key,
-                                       reverses_transfer_id, reversed_by_user_id)
-                select to_wallet_id, from_wallet_id, %s, gen_random_uuid(), id, %s from transfers where id = ?
+                                       reverses_transfer_id, reversed_by_user_id, reversal_reason)
+                select to_wallet_id, from_wallet_id, %s, gen_random_uuid(), id, %s, 'Why' from transfers where id = ?
                 """;
         long adminId = userId(adminEmail);
 
@@ -247,9 +247,65 @@ class ReversalTest extends ApiTestSupport {
                 .hasMessageContaining("transfers_reversal_has_same_amount");
         assertThatThrownBy(() -> db.update(insert.formatted("amount", "null"), payment))
                 .hasMessageContaining("transfers_reversal_has_admin");
+        assertThatThrownBy(() -> db.update(insert.formatted("amount", adminId).replace("'Why'", "null"), payment))
+                .hasMessageContaining("transfers_reversal_has_reason");
+        assertThatThrownBy(() -> db.update(insert.formatted("amount", adminId).replace("'Why'", "' '"), payment))
+                .hasMessageContaining("transfers_reversal_reason_length");
         reverse(admin, payment).andExpect(status().isCreated());
         assertThatThrownBy(() -> db.update(insert.formatted("amount", adminId), payment))
                 .hasMessageContaining("transfers_reverses_transfer_id_key");
+    }
+
+    @Test
+    void refusesATransferThatIsTooOld() throws Exception {
+        topUp(alice, 2_000);
+        long old = idOf(send(alice, bobEmail, "1000"));
+        long newer = idOf(send(alice, bobEmail, "1000"));
+        db.update("update transfers set created_at = now() - interval '30 days 1 minute' where id = ?", old);
+        db.update("update transfers set created_at = now() - interval '29 days 23 hours' where id = ?", newer);
+
+        assertRefused(admin, old, 422, "TOO_OLD", "This transfer is more than 30 days old, so it can't be reversed any more.");
+        reverse(admin, newer).andExpect(status().isCreated());
+    }
+
+    @Test
+    void refusesToReverseWithoutAReason() throws Exception {
+        topUp(alice, 1_000);
+        long payment = idOf(send(alice, bobEmail, "1000"));
+        for (String reason : List.of("", "   ")) {
+            reverse(admin, payment, reason).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields.reason").value("Enter a reason."));
+        }
+        mvc.perform(as(admin, post("/admin/transfers/" + payment + "/reverse"))).andExpect(status().isBadRequest());
+        assertThat(reversalsOf(payment)).isZero();
+    }
+
+    // ---------- who hears about it ----------
+
+    @Test
+    void bothPeopleGetAnEmailAndOnlyTheOneWhoLosesTheMoneyHearsWhy() throws Exception {
+        long added = idOf(topUp(alice, 125_000));
+        long payment = idOf(send(alice, bobEmail, "125000"));
+        reverse(admin, payment, "Reported stolen").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reason").value("Reported stolen"));
+        reverse(admin, payment, "Again").andExpect(status().isConflict());
+
+        assertThat(notices(bobEmail)).singleElement().asString().startsWith("A payment to you was reversed: " + aliceEmail
+                + " sent you 1,250.00 EGP on ").contains("The reason: Reported stolen").doesNotContain(adminEmail);
+        assertThat(notices(aliceEmail)).singleElement().asString().startsWith("Your payment came back: You sent 1,250.00 EGP to "
+                + bobEmail + " on ").doesNotContain("stolen").doesNotContain(adminEmail);
+
+        reverse(admin, added, "Test money").andExpect(status().isCreated());
+        assertThat(notices(aliceEmail)).hasSize(2).last().asString()
+                .startsWith("Money you added was taken back: You added 1,250.00 EGP on ").contains("The reason: Test money");
+        mvc.perform(as(admin, get("/admin/transfers").param("email", bobEmail)))
+                .andExpect(jsonPath("$.items[0].reason").value("Reported stolen"))
+                .andExpect(jsonPath("$.items[1].reason").isEmpty());
+        mvc.perform(as(bob, get("/transfers"))).andExpect(content().string(Matchers.not(Matchers.containsString("stolen"))));
+    }
+
+    private List<String> notices(String email) {
+        return db.queryForList("select subject || ': ' || text from notices where email = ? order by id", String.class, email);
     }
 
     // ---------- who may do this ----------
@@ -350,10 +406,6 @@ class ReversalTest extends ApiTestSupport {
     }
 
     // ---------- helpers ----------
-
-    private ResultActions reverse(String token, long transferId) throws Exception {
-        return mvc.perform(as(token, post("/admin/transfers/" + transferId + "/reverse")));
-    }
 
     /** Refused with this code and message, and nothing at all was written. */
     private void assertRefused(String token, long transferId, int status, String code, String message) throws Exception {

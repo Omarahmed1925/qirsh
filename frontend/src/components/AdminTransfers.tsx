@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { ApiError, api, session, type AdminTransfer } from '../api';
 import { formatAmount } from '../money';
+import { reasonProblem } from './AdminWallets';
 import { AlertIcon, Button, DoneIcon, Field, breakable } from './ui';
 
 const egp = (t: AdminTransfer) => `${formatAmount(t.amount)} EGP`;
@@ -15,6 +16,10 @@ export const question = (t: AdminTransfer) =>
 
 export const reversed = (t: AdminTransfer) =>
   `Reversed. ${egp(t)} ${t.from === null ? `was taken back from ${t.to}` : `went back to ${t.from}`}.`;
+
+/** The API refuses it too, and decides. This only keeps the button away. */
+const CAN_BE_REVERSED_FOR = 30 * 24 * 60 * 60 * 1000;
+export const isTooOld = (t: AdminTransfer, now = Date.now()) => now - Date.parse(t.createdAt) > CAN_BE_REVERSED_FOR;
 
 /**
  * The list after a reversal: it's on top, and the transfer it moved back points to it. A list that doesn't have that
@@ -180,38 +185,59 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
 }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  /** What the server said about the reason, until something is typed. */
+  const [answer, setAnswer] = useState<string | null>(null);
   const row = useRef<HTMLLIElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const text = useRef<HTMLParagraphElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   /** The focus was in the question, which is about to go. */
   const focusLeft = useRef(false);
   const textId = useId();
 
   const normal = t.reversesTransferId === null && t.reversalId === null;
-  const canReverse = normal && !yours;
+  const tooOld = isTooOld(t);
+  const canReverse = normal && !yours && !tooOld;
   // Another row's question can open while this one waits for its answer. This one stays until the answer is here.
   const open = canReverse && (asking || busy);
 
   // In effects, because the elements are on the page only once React has rendered.
-  useLayoutEffect(() => { if (open) text.current?.focus(); }, [open]);
+  useLayoutEffect(() => { if (open) input.current?.focus(); }, [open]);
   useLayoutEffect(() => {
     if (open || !focusLeft.current) return;
     focusLeft.current = false;
     (opener.current ?? status.current)?.focus();
   });
 
-  async function reverse() {
+  function ask(opening: boolean) {
+    setReason('');
+    setSubmitted(false);
+    setAnswer(null);
+    setRefusal(null);
+    onAsk(opening);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
     if (busy) return;
+    setSubmitted(true);
+    setAnswer(null);
+    if (reasonProblem(reason)) input.current?.focus();
+    else void reverse();
+  }
+
+  async function reverse() {
     setBusy(true);
     setRefusal(null);
     const leave = () => { focusLeft.current = row.current?.contains(document.activeElement) ?? false; };
     try {
-      const reversal = await api.reverse(t.id);
+      const reversal = await api.reverse(t.id, reason.trim());
       leave();
       onReversed(reversal);
     } catch (error) {
-      const { code, message } = error as ApiError;
+      const { code, message, fields } = error as ApiError;
       const why = code === 'OFFLINE' ? "We didn't hear back. Try again: it can't be reversed twice." : message;
       if (!row.current) {
         // The admin searched for someone else, or left the page. The list isn't ours to change any more, so only say it:
@@ -219,7 +245,10 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
         if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(`Transfer #${t.id}: ${why}`);
         return;
       }
-      setRefusal(why);
+      if (fields.reason) {
+        setAnswer(fields.reason);
+        input.current?.focus();
+      } else setRefusal(why);
       if (code === 'ALREADY_REVERSED') {
         leave();
         // Still busy, so nobody can try again while they look at an old list.
@@ -231,8 +260,14 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
 
   // The key that opened the question may still be down. A key that repeats was pressed for something else, so it must
   // not move money. The second click of a double click on "Reverse" can land here too.
-  const ignoreHeldKey = (e: KeyboardEvent) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); };
-  const ignoreDoubleClick = (e: MouseEvent) => { if (e.detail > 1) e.stopPropagation(); };
+  const ignoreHeldKey = (e: KeyboardEvent) => {
+    if (e.repeat && (e.key === 'Enter' || (e.key === ' ' && e.target instanceof HTMLButtonElement))) e.preventDefault();
+  };
+  const ignoreDoubleClick = (e: MouseEvent) => {
+    if (e.detail < 2 || !(e.target instanceof HTMLButtonElement)) return;
+    e.stopPropagation();
+    e.preventDefault();
+  };
 
   return (
     <li ref={row} tabIndex={-1}>
@@ -244,21 +279,28 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
         <span className="when">#{t.id}, <time dateTime={t.createdAt}>{shownTime(t.createdAt)}</time></span>
         {t.reversalId !== null && <p className="status" ref={status} tabIndex={-1}><DoneIcon /> Reversed by #{t.reversalId}</p>}
         {normal && yours && <p className="status">Yours</p>}
+        {normal && !yours && tooOld && <p className="status">Too old to reverse</p>}
         {canReverse && !open && (
-          <Button ref={opener} kind="quiet" onClick={() => { setRefusal(null); onAsk(true); }}>
+          <Button ref={opener} kind="quiet" onClick={() => ask(true)}>
             Reverse<span className="sr-only"> #{t.id}</span>
           </Button>
         )}
       </div>
       {t.reversesTransferId !== null && <p className="status">Reversal of #{t.reversesTransferId}, by {t.admin}</p>}
+      {t.reason !== null && <p className="reason"><bdi>{t.reason}</bdi></p>}
       {open && (
-        <div className="question" role="group" aria-labelledby={textId} onKeyDown={ignoreHeldKey} onClickCapture={ignoreDoubleClick}>
-          <p id={textId} ref={text} tabIndex={-1}>{breakable(question(t))}</p>
+        <form className="question" role="group" aria-labelledby={textId} onSubmit={submit} noValidate
+          onKeyDown={ignoreHeldKey} onClickCapture={ignoreDoubleClick}>
+          <p id={textId}>{breakable(question(t))}</p>
+          <Field label="Reason" name="reason" autoComplete="off" ref={input} value={reason}
+            hint={breakable(`${t.to} gets this in an email.`)}
+            error={busy ? null : answer ?? (submitted ? reasonProblem(reason) : null)}
+            onValue={(v) => { setReason(v); setAnswer(null); }} />
           <div className="row">
-            <Button busy={busy} busyLabel="Reversing" onClick={() => void reverse()}>Reverse {egp(t)}</Button>
-            <Button kind="secondary" disabled={busy} onClick={() => { focusLeft.current = true; setRefusal(null); onAsk(false); }}>Cancel</Button>
+            <Button type="submit" busy={busy} busyLabel="Reversing">Reverse {egp(t)}</Button>
+            <Button kind="secondary" disabled={busy} onClick={() => { focusLeft.current = true; ask(false); }}>Cancel</Button>
           </div>
-        </div>
+        </form>
       )}
       <div className="refusal" role="alert">{refusal && <p className="note error"><AlertIcon /> {refusal}</p>}</div>
     </li>

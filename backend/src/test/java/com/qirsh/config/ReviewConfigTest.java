@@ -20,10 +20,10 @@ class ReviewConfigTest {
     @Test
     void theLimitsHaveDefaultsAndCanBeSet() {
         app.run(context -> assertThat(context.getBean(ReviewLimits.class))
-                .isEqualTo(new ReviewLimits(500_000, 2_000_000)));
+                .isEqualTo(new ReviewLimits(500_000, 2_000_000, 10, 100)));
         app.withPropertyValues("REVIEW_NEW_RECIPIENT_LIMIT=1", "REVIEW_DAILY_LIMIT=7000000000")
                 .run(context -> assertThat(context.getBean(ReviewLimits.class))
-                        .isEqualTo(new ReviewLimits(1, 7_000_000_000L)));
+                        .isEqualTo(new ReviewLimits(1, 7_000_000_000L, 10, 100)));
     }
 
     @ParameterizedTest

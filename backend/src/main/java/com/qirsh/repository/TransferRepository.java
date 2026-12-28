@@ -1,6 +1,7 @@
 package com.qirsh.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,7 +34,7 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     /** Newest first. An empty email means everyone's transfers. */
     @Query(value = """
             select new com.qirsh.dto.AdminTransferResponse(t.id, sender.email, receiver.email, t.amount,
-                t.createdAt, t.reversesTransferId, admin.email, reversal.id)
+                t.createdAt, t.reversesTransferId, admin.email, t.reversalReason, reversal.id)
             from Transfer t
             left join t.from.user sender
             left join t.to.user receiver
@@ -54,6 +55,10 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     Optional<Transfer> findByIdForUpdate(long id);
 
     boolean existsByReversesTransferId(long transferId);
+
+    /** When one wallet paid, newest first. Without reversals, which nobody chose to send. */
+    @Query("select t.createdAt from Transfer t where t.from.id = :fromId and t.reversesTransferId is null order by t.id desc")
+    List<Instant> findTimesSent(long fromId, Pageable pageable);
 
     /** In whole piasters. */
     interface AmountsSent {

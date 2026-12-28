@@ -167,7 +167,7 @@ class HeldTransferTest extends ApiTestSupport {
     void someoneWhosePaymentWasReversedIsStillNew() throws Exception {
         topUp(alice, 5_000_000);
         long payment = idOf(send(alice, bobEmail, "100"));
-        idOf(mvc.perform(as(admin, post("/admin/transfers/" + payment + "/reverse"))));
+        idOf(reverse(admin, payment));
         letTimePass(aliceEmail, "25 hours");
         heldIdOf(send(alice, bobEmail, "" + OVER));
 
@@ -190,7 +190,7 @@ class HeldTransferTest extends ApiTestSupport {
         topUp(alice, 5_000_000);
         release(admin, heldIdOf(send(alice, bobEmail, "" + (DAILY_LIMIT + 1)))).andExpect(status().isOk());
         long payment = db.queryForObject("select transfer_id from held_transfers", Long.class);
-        idOf(mvc.perform(as(admin, post("/admin/transfers/" + payment + "/reverse"))));
+        idOf(reverse(admin, payment));
         assertThat(balance(bobEmail)).isZero();
         assertThat(reasons()).hasSize(1);
 
@@ -586,6 +586,39 @@ class HeldTransferTest extends ApiTestSupport {
         mvc.perform(get("/transfers/held")).andExpect(status().isUnauthorized());
         assertThat(statusOf(held)).isEqualTo("HELD");
         assertThat(money()).isEqualTo(before);
+    }
+
+    /** The limits here are 150 in a minute and 155 in a day. */
+    @Test
+    @Timeout(120)
+    void someoneCanSendOnlySoManyPayments() throws Exception {
+        topUp(alice, 1_000_000);
+        UUID first = UUID.randomUUID();
+        long payment = idOf(send(alice, bobEmail, "1", first));
+        long from = walletId(aliceEmail), to = walletId(bobEmail);
+        for (int i = 1; i < 150; i++) {
+            transfers.transfer(from, to, 1, UUID.randomUUID());
+        }
+        String before = money();
+        assertTooManyPayments("You sent 150 payments in a minute, which is the most. Try again in 1 minute.");
+        assertThat(money()).isEqualTo(before);
+        assertThat(idOf(send(alice, bobEmail, "1", first))).as("a repeated payment is no new one").isEqualTo(payment);
+        idOf(send(bob, aliceEmail, "1")); // everyone has their own
+        idOf(topUp(alice, 1));
+
+        letTimePass(aliceEmail, "2 minutes");
+        for (int i = 0; i < 5; i++) {
+            idOf(send(alice, bobEmail, "1"));
+        }
+        assertTooManyPayments("You sent 155 payments in 24 hours, which is the most. Try again in 24 hours.");
+        letTimePass(aliceEmail, "24 hours");
+        idOf(send(alice, bobEmail, "1"));
+    }
+
+    private void assertTooManyPayments(String message) throws Exception {
+        send(alice, bobEmail, "1").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_PAYMENTS")).andExpect(jsonPath("$.detail").value(message))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
     }
 
     // ---------- payments that end without a decision ----------

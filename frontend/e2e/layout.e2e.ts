@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { fitsEverywhere, resetLook, setLook } from './looks';
 import {
   KEY_REJECTED, TRANSFER_LIST, addMoney, alreadyAdded, alreadySentAddFirst, amountNote, blockSaving, button, damageKeys,
-  expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, reverseButton, row, says, sendMoney,
+  expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, confirmReversal, reverseButton, row, says, sendMoney,
   submitButton, test, toast, type Person,
 } from './support';
 import { sql } from './stack';
@@ -165,13 +165,13 @@ test('the admin page', async ({ page, admin, alice, bob, carol }) => {
   await fitsEverywhere(page, page.locator('header'));
   await findTransfers(page, alice.email);
   await reverseButton(page, spent).click();
-  await button(page, 'Reverse 75.00 EGP').click();
+  await confirmReversal(page, '75.00');
   await expect(row(page, spent)).toContainText("doesn't have enough money left");
   await fitsEverywhere(page, row(page, spent));
 
   await reverseButton(page, payment).click();
   await fitsEverywhere(page, row(page, payment));
-  await button(page, 'Reverse 150.00 EGP').click();
+  await confirmReversal(page, '150.00');
   await expect(row(page, payment)).toContainText('Reversed by #');
   await fitsEverywhere(page, row(page, payment));
   await fitsEverywhere(page, page.locator('.transfers li').first());

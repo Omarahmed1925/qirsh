@@ -45,18 +45,25 @@ export function MoneyForm({ kind, balance, onDone, onCheckActivity, onCancel }: 
 
   useEffect(() => { balanceNow.current = balance; }, [balance]);
 
-  // A key that went down outside the form was pressed for something else, so it does nothing in here until it's let go,
-  // even in a browser that doesn't mark repeats. The window hears it wherever the focus is.
+  // One press never does two things, even in a browser that doesn't mark repeats. A key that went down outside the form
+  // was pressed for something else, so it does nothing in here until it's let go. Enter that went down in the form has
+  // submitted it, so it doesn't submit it again: the person may not have read what came of it yet. The window hears a key
+  // wherever the focus is.
   useEffect(() => {
-    const held = new Set<string>();
+    /** The keys that are down, and whether they went down in the form. */
+    const held = new Map<string, 'inside' | 'outside'>();
     const onDown = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
-      if (!form.current?.contains(e.target as Node)) held.add(e.code);
-      else if (held.has(e.code)) e.preventDefault();
+      const inside = form.current?.contains(e.target as Node);
+      if (!inside) held.set(e.code, 'outside');
+      else if (held.get(e.code) === 'outside' || (held.has(e.code) && e.key === 'Enter')) e.preventDefault();
+      else held.set(e.code, 'inside');
     };
     // Letting go of Space is what presses a button.
     const onUp = (e: globalThis.KeyboardEvent) => {
-      if (held.delete(e.code) && form.current?.contains(e.target as Node)) e.preventDefault();
+      const pressedOutside = held.get(e.code) === 'outside';
+      held.delete(e.code);
+      if (pressedOutside && form.current?.contains(e.target as Node)) e.preventDefault();
     };
     // Another window has the keyboard now, so this one may never hear that the key was let go.
     const onBlur = () => held.clear();

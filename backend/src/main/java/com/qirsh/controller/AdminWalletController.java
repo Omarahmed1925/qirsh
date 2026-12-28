@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.qirsh.dto.AdminWalletResponse;
-import com.qirsh.dto.WalletChangeRequest;
+import com.qirsh.dto.ReasonRequest;
 import com.qirsh.service.WalletFreezeService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,14 +40,14 @@ public class AdminWalletController {
     @Operation(summary = "Freeze a wallet",
             description = "Once this has answered, no payment leaves or reaches the wallet. Admins can still reverse one.")
     AdminWalletResponse freeze(@AuthenticationPrincipal Jwt login, @PathVariable long id,
-            @Valid @RequestBody WalletChangeRequest request) {
+            @Valid @RequestBody ReasonRequest request) {
         return service.freeze(id, request.reason(), Long.parseLong(login.getSubject()));
     }
 
     @PostMapping("/{id}/unfreeze")
     @Operation(summary = "Unfreeze a wallet")
     AdminWalletResponse unfreeze(@AuthenticationPrincipal Jwt login, @PathVariable long id,
-            @Valid @RequestBody WalletChangeRequest request) {
+            @Valid @RequestBody ReasonRequest request) {
         return service.unfreeze(id, request.reason(), Long.parseLong(login.getSubject()));
     }
 }

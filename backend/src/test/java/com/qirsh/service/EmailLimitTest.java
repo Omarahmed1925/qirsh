@@ -25,7 +25,7 @@ class EmailLimitTest {
     private static final String IP = "203.0.113.9";
 
     private Instant now = Instant.parse("2026-01-01T10:00:00Z");
-    private final EmailLimit limit = new EmailLimit(2, () -> now);
+    private final EmailLimit limit = new EmailLimit(2, 1000, () -> now);
 
     @Test
     void anAddressCountsForAnHourAfterItWasLastAskedFor() {
@@ -142,6 +142,49 @@ class EmailLimitTest {
         now = now.plus(Duration.ofHours(1));
         reachLimit(IP);
         assertThat(output.getAll().split("WARN", -1)).hasSize(3);
+    }
+
+    /** Someone with a whole IPv6 block has 65,536 places. Together they get as much as five. */
+    @Test
+    void aBlockOfIpv6NetworksHasALimitOfItsOwn() {
+        for (int i = 0; i < 10; i++) {
+            limit.count("2001:db8:1:" + i + "::1", i + "@test.example");
+        }
+        assertRefused("2001:db8:1:ffff::1", "new@test.example");
+        limit.count("2001:db8:1:ffff::1", "3@test.example");   // already counts
+        limit.count("2001:db8:2::1", "new@test.example");      // another block
+        now = now.plus(Duration.ofHours(1));
+        limit.count("2001:db8:1:ffff::1", "new@test.example");
+    }
+
+    /** Never nothing: then someone with many networks could keep everyone else out. */
+    @Test
+    void whenFarMoreThanNormalAreAskedForEveryPlaceGetsLess(CapturedOutput output) {
+        var busy = new EmailLimit(8, 10, () -> now);
+        String early = "192.0.2.77";
+        for (int i = 0; i < 5; i++) {
+            busy.count(early, i + "@test.example");
+        }
+        now = now.plusSeconds(60);
+        for (int i = 5; i < 10; i++) {
+            busy.count("198.51.100." + i, i + "@test.example");
+        }
+        assertThat(output.getAll()).doesNotContain("WARN");
+        busy.count("198.51.100.10", "10@test.example");
+        busy.count(IP, "one@test.example");
+        busy.count(IP, "two@test.example");
+        assertThatThrownBy(() -> busy.count(IP, "three@test.example")).isInstanceOf(ApiException.class);
+        // Whatever a place asked for before, it still gets some.
+        busy.count(early, "four@test.example");
+        busy.count(early, "five@test.example");
+        assertThatThrownBy(() -> busy.count(early, "six@test.example")).isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(3600));
+        assertThat(output.getAll()).contains("altogether").doesNotContain("test.example");
+        now = now.plus(Duration.ofHours(1));
+        for (int i = 0; i < 8; i++) {
+            busy.count(IP, i + "@test.example");
+        }
+        assertThat(busy.places()).isEqualTo(1);
     }
 
     private void reachLimit(String ip) {

@@ -24,6 +24,7 @@ import com.qirsh.model.Wallet;
 import com.qirsh.repository.HeldTransferRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
+import com.qirsh.util.WaitTime;
 
 /**
  * People's payments. An unusual one waits until an admin releases or declines it. Money still moves only in
@@ -84,6 +85,7 @@ public class HeldTransferService {
         // A payment that already went through isn't checked again: transfer() returns it.
         if (transfers.findByIdempotencyKey(idempotencyKey).isEmpty()) {
             TransferService.requireAllowed(from, to, amount, false); // a freeze stops it too
+            requireNotTooMany(fromId);
             Set<HoldReason> reasons = reasonsToHold(fromId, toId, amount);
             if (!reasons.isEmpty()) {
                 // The lock on the sender's wallet makes their other payments wait, so this can't change before we save.
@@ -96,6 +98,25 @@ public class HeldTransferService {
             }
         }
         return moved(service.transfer(fromId, toId, amount, idempotencyKey));
+    }
+
+    /**
+     * Without this, someone could send thousands of tiny payments. The person who gets them could no longer read their
+     * activity, or download a statement.
+     */
+    private void requireNotTooMany(long fromId) {
+        requireRoom(fromId, limits.mostPerMinute(), Duration.ofMinutes(1), "a minute");
+        requireRoom(fromId, limits.mostPerDay(), Duration.ofDays(1), "24 hours");
+    }
+
+    private void requireRoom(long fromId, int most, Duration window, String windowInWords) {
+        // The payment that has to be older than the window before there is room for one more.
+        var times = transfers.findTimesSent(fromId, PageRequest.of(most - 1, 1));
+        Duration wait = times.isEmpty() ? Duration.ZERO : Duration.between(Instant.now().minus(window), times.getFirst());
+        if (wait.isPositive()) {
+            throw ApiException.tooManyRequests("TOO_MANY_PAYMENTS", "You sent " + most + " payments in " + windowInWords
+                    + ", which is the most. Try again in " + WaitTime.inWords(wait) + ".", WaitTime.seconds(wait));
+        }
     }
 
     /** Payments that an admin released don't count towards the amounts, and neither do reversals. */

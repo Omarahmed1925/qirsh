@@ -258,8 +258,8 @@ class StatementTest extends ApiTestSupport {
         String adminsLogin = registerAdmin(admin);
         long added = idOf(topUp(login, 9_000));
         long payment = idOf(send(login, bob, "4000"));
-        reverse(adminsLogin, payment);
-        reverse(adminsLogin, added);
+        reverse(adminsLogin, payment).andExpect(status().isCreated());
+        reverse(adminsLogin, added).andExpect(status().isCreated());
 
         assertThat(descriptionsAndAmounts(csv(login, thisMonth()))).containsExactly("Added money,90.00,,90.00",
                 "To " + bob + ",,40.00,50.00", "Reversal: payment to " + bob + ",40.00,,90.00",
@@ -628,10 +628,6 @@ class StatementTest extends ApiTestSupport {
             }
             return pages;
         }
-    }
-
-    private void reverse(String adminsLogin, long transfer) throws Exception {
-        mvc.perform(as(adminsLogin, post("/admin/transfers/" + transfer + "/reverse"))).andExpect(status().isCreated());
     }
 
     private static long idOf(ResultActions answer) throws Exception {

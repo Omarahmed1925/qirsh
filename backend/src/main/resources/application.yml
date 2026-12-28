@@ -73,6 +73,8 @@ app:
     # How many different addresses one IP address can ask us to email. Many people can share one, such as an
     # office or a mobile network.
     addresses-per-hour: 20
+    # Above this for everyone together, each address gets a quarter, and there is a warning in the log.
+    expected-per-hour-everywhere: 1000
   statements:
     # The longest that sending one file can take, so nobody can keep it from being finished. The largest files have
     # about 3 MB, so this is enough at 200 kbit/s. Someone who reads nothing at all is cut off sooner, by
@@ -84,6 +86,9 @@ app:
     new-recipient-limit: ${REVIEW_NEW_RECIPIENT_LIMIT:500000}
     # Everything sent in 24 hours, to everyone together.
     daily-limit: ${REVIEW_DAILY_LIMIT:2000000}
+    # How many payments one person can send.
+    most-per-minute: 10
+    most-per-day: 100
     # How often we look for payments that no admin has heard of. They get at most one email an hour.
     tell-admins-every: 5m
   notices:

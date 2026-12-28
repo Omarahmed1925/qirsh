@@ -48,6 +48,15 @@ abstract class ApiTestSupport {
         return accessToken(login(email, PASSWORD).andExpect(status().isOk()));
     }
 
+    ResultActions reverse(String token, long transferId) throws Exception {
+        return reverse(token, transferId, "Sent twice by mistake");
+    }
+
+    ResultActions reverse(String token, long transferId, String reason) throws Exception {
+        return mvc.perform(as(token, post("/admin/transfers/" + transferId + "/reverse"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\"}"));
+    }
+
     /** Asks for a link and returns its token from the email. */
     String linkFor(String email) throws Exception {
         askForLink(email).andExpect(status().isAccepted());

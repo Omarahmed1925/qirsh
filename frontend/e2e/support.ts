@@ -154,7 +154,7 @@ export const test = base.extend<Options & Fixtures>({
 // ---------- the app ----------
 
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount') => page.getByLabel(label, { exact: true });
+export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason') => page.getByLabel(label, { exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 export const form = (page: Page) => page.locator('.money-form');
 export const submitButton = (page: Page) => page.locator('.money-form button[type=submit]');
@@ -216,6 +216,11 @@ export async function findTransfers(page: Page, email: string) {
 export const row = (page: Page, id: number) =>
   page.locator('.transfers li', { has: page.locator('.when', { hasText: new RegExp(`^#${id},`) }) });
 export const reverseButton = (page: Page, id: number) => button(page, `Reverse #${id}`);
+/** Says why and reverses, in the question that is open. */
+export async function confirmReversal(page: Page, pounds: string) {
+  await field(page, 'Reason').fill('Sent twice by mistake');
+  await button(page, `Reverse ${pounds} EGP`).click();
+}
 export const REVERSAL = /\/api\/admin\/transfers\/\d+\/reverse$/;
 
 export const NO_ANSWER = "We didn't hear back. Try again";

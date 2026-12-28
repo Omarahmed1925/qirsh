@@ -50,6 +50,8 @@ export interface AdminTransfer {
   /** Set on a reversal: the transfer it moved back, and the admin who did it. */
   reversesTransferId: number | null;
   admin: string | null;
+  /** On a reversal: why. Null on the oldest ones. */
+  reason: string | null;
   /** Set on a transfer that was moved back: the reversal. */
   reversalId: number | null;
 }
@@ -316,7 +318,8 @@ export const api = {
   freeze: (walletId: number, reason: string) => request<AdminWallet>('POST', `/admin/wallets/${walletId}/freeze`, { reason }),
   unfreeze: (walletId: number, reason: string) => request<AdminWallet>('POST', `/admin/wallets/${walletId}/unfreeze`, { reason }),
   /** Needs no key: a transfer can only be reversed once, so trying again can't move the money twice. */
-  reverse: (transferId: number) => request<AdminTransfer>('POST', `/admin/transfers/${transferId}/reverse`),
+  reverse: (transferId: number, reason: string) =>
+    request<AdminTransfer>('POST', `/admin/transfers/${transferId}/reverse`, { reason }),
   /** Everyone's payments that wait for a decision, oldest first. */
   adminHeldPayments: (page = 0) => request<AdminHeldPaymentPage>('GET', `/admin/held-transfers?page=${page}&size=20`),
   /** Needs no key: a payment can only be decided once. */

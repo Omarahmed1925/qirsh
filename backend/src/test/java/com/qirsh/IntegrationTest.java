@@ -15,7 +15,9 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = { "APP_URL=http://localhost:5173",
         // The tests run these themselves.
-        "app.notices.send-every=1h", "app.review.tell-admins-every=1h" })
+        "app.notices.send-every=1h", "app.review.tell-admins-every=1h",
+        // Above what the tests about many payments at once need.
+        "app.review.most-per-minute=150", "app.review.most-per-day=155" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

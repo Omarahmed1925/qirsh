@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { setLook } from './looks';
 import {
-  REVERSAL, addMoney, alreadySentAddFirst, button, expect, findTransfers, losing, openAdmin, openWallet, pay, quiet, reload, reverseButton, says, sendMoney,
+  REVERSAL, addMoney, alreadySentAddFirst, button, expect, findTransfers, losing, openAdmin, openWallet, pay, quiet, reload, confirmReversal, reverseButton, says, sendMoney,
   test, toast,
 } from './support';
 
@@ -118,7 +118,7 @@ test('a message that stays: its icon is level with the first line, and all of it
   const held = new Promise<void>((resolve) => { answer = resolve; });
   await page.route(REVERSAL, async (route) => { await held; await route.abort(); });
   await reverseButton(page, payment).click();
-  await button(page, 'Reverse 5.00 EGP').click();
+  await confirmReversal(page, '5.00');
   await findTransfers(page, 'nobody@example.com');
   await says(page, 'No transfers for this email.');
   answer();

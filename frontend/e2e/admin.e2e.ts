@@ -2,7 +2,7 @@
 import type { Page, Route } from '@playwright/test';
 import {
   PASSWORD, REVERSAL, activity, addMoney, balanceOf, button, expect, field, findTransfers, heading, inWallet, openAdmin,
-  openWallet, quiet, reverseButton, row, says, sendMoney, setRole, test, toast,
+  openWallet, quiet, confirmReversal, reverseButton, row, says, sendMoney, setRole, test, toast,
 } from './support';
 import { sql } from './stack';
 
@@ -26,12 +26,16 @@ test('an admin moves a payment back, and both people see it', async ({ page, oth
   const question = row(page, payment).getByRole('group', { name: `Move 150.00 EGP from ${bob.email} back to ${alice.email}?` });
   await expect(question.getByRole('button')).toHaveText(['Reverse 150.00 EGP', 'Cancel']);
   await button(page, 'Reverse 150.00 EGP').click();
+  await says(page, 'Enter a reason.');
+  await expect(field(page, 'Reason')).toBeFocused();
+  await confirmReversal(page, '150.00');
 
   await expect(toast(page)).toHaveText(`Reversed. 150.00 EGP went back to ${alice.email}.`);
   const reversal = await reversalOf(payment);
   const bothRowsSaySo = async () => {
     await expect(row(page, payment).locator('.status')).toHaveText(`Reversed by #${reversal}`);
     await expect(row(page, reversal).locator('.status')).toHaveText(`Reversal of #${payment}, by ${admin.email}`);
+    await expect(row(page, reversal).locator('.reason')).toHaveText('Sent twice by mistake');
     await expect(row(page, payment).getByRole('button')).toHaveCount(0);
     await expect(row(page, reversal).getByRole('button')).toHaveCount(0);
   };
@@ -68,7 +72,7 @@ test('an admin takes added money back', async ({ page, otherContext, admin, alic
   await expect(row(page, added)).toContainText(`Added money to ${alice.email}`);
   await reverseButton(page, added).click();
   await says(page, `Take back the 50.00 EGP that ${alice.email} added?`);
-  await button(page, 'Reverse 50.00 EGP').click();
+  await confirmReversal(page, '50.00');
   await expect(toast(page)).toHaveText(`Reversed. 50.00 EGP was taken back from ${alice.email}.`);
   expect(await balanceOf(alice)).toBe(0);
   const theirs = await otherContext.newPage();
@@ -106,11 +110,11 @@ test('trying again after the answer got lost moves the money once', async ({ pag
     await route.abort();
   });
   await reverseButton(page, payment).click();
-  await button(page, 'Reverse 33.00 EGP').click();
+  await confirmReversal(page, '33.00');
   await says(page, "We didn't hear back. Try again: it can't be reversed twice.");
   expect(await balanceOf(bob), 'the server moved it').toBe(0);
   await page.unroute(REVERSAL);
-  await button(page, 'Reverse 33.00 EGP').click();
+  await confirmReversal(page, '33.00');
   await expect(row(page, payment).locator('.refusal')).toHaveText('This transfer was already reversed, so nothing more was moved.');
   await expect(row(page, payment).locator('.status')).toHaveText(`Reversed by #${await reversalOf(payment)}`);
   expect([await balanceOf(alice), await balanceOf(bob)]).toEqual([100_00, 0]);
@@ -126,12 +130,12 @@ test('another admin was first, and many transfers came after', async ({ page, ot
   const theirs = await otherContext.newPage();
   await openAdmin(theirs, carol, alice);
   await reverseButton(theirs, payment).click();
-  await button(theirs, 'Reverse 44.00 EGP').click();
+  await confirmReversal(theirs, '44.00');
   await expect(toast(theirs)).toBeVisible();
   for (let i = 1; i <= 25; i++) await addMoney(alice, i); // The payment is now on the second page.
 
   await reverseButton(page, payment).click();
-  await button(page, 'Reverse 44.00 EGP').click();
+  await confirmReversal(page, '44.00');
   await expect(row(page, payment).locator('.refusal')).toHaveText('This transfer was already reversed, so nothing more was moved.');
   const reversal = await reversalOf(payment);
   await expect(row(page, payment).locator('.status')).toHaveText(`Reversed by #${reversal}`);
@@ -172,7 +176,7 @@ test.describe('an answer that comes after a new search', () => {
       await openAdmin(page, admin, alice);
       const letGo = await holdReversal(page, answer);
       await reverseButton(page, payment).click();
-      await button(page, 'Reverse 33.00 EGP').click();
+      await confirmReversal(page, '33.00');
       await findTransfers(page, carol.email);
       await expect(row(page, carols)).toBeVisible();
       await expect(page.locator('.transfers li')).toHaveCount(1);
@@ -194,7 +198,7 @@ test.describe('an answer that comes after a new search', () => {
     await openAdmin(page, admin, alice);
     const letGo = await holdReversal(page, (route) => route.continue());
     await reverseButton(page, payment).click();
-    await button(page, 'Reverse 33.00 EGP').click();
+    await confirmReversal(page, '33.00');
     await button(page, 'Your wallet').click();
     await inWallet(page);
     letGo();
@@ -208,13 +212,26 @@ test.describe('an answer that comes after a new search', () => {
     await openAdmin(page, admin, alice);
     const letGo = await holdReversal(page, (route) => route.continue());
     await reverseButton(page, payment).click();
-    await button(page, 'Reverse 33.00 EGP').click();
+    await confirmReversal(page, '33.00');
     await findTransfers(page, carol.email);
     await expect(page.locator('.transfers li')).toHaveCount(1);
     letGo();
     await expect(toast(page)).toHaveText(`Reversed. 33.00 EGP went back to ${alice.email}.`);
     await expect(page.locator('.transfers li')).toHaveCount(1);
   });
+});
+
+test('a transfer from more than 30 days ago stays as it is', async ({ page, admin, alice, bob }) => {
+  await addMoney(alice, 100);
+  const payment = await sendMoney(alice, bob, 12);
+  await openAdmin(page, admin, alice);
+  await reverseButton(page, payment).click();
+  await sql(`update transfers set created_at = now() - interval '31 days' where id = ${payment}`);
+  await confirmReversal(page, '12.00');
+  await expect(row(page, payment).locator('.refusal')).toContainText("more than 30 days old, so it can't be reversed any more");
+  await findTransfers(page, alice.email);
+  await expect(row(page, payment).locator('.status')).toHaveText('Too old to reverse');
+  await expect(reverseButton(page, payment)).toHaveCount(0);
 });
 
 test("the admin's own transfers can't be reversed", async ({ page, admin, alice, bob }) => {
@@ -278,7 +295,8 @@ test('with only the keyboard', async ({ page, admin, alice, bob }) => {
   await openAdmin(page, admin, alice);
   await reverseButton(page, payment).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Move 12.00 EGP')).toBeFocused();
+  await expect(field(page, 'Reason')).toBeFocused();
+  await page.keyboard.type('Sent twice');
   await page.keyboard.press('Tab');
   await expect(button(page, 'Reverse 12.00 EGP')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -287,7 +305,8 @@ test('with only the keyboard', async ({ page, admin, alice, bob }) => {
   expect(asked).toEqual([]);
 
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
+  await expect(field(page, 'Reason')).toHaveValue('');
+  await page.keyboard.type('Sent twice');
   await page.keyboard.press('Enter');
   await expect(row(page, payment).locator('.status')).toBeFocused();
   expect(asked).toHaveLength(1);
@@ -305,7 +324,8 @@ for (const key of ['Enter', 'Space'] as const) {
     await reverseButton(page, payment).focus();
     if (key === 'Space') await page.keyboard.press('Enter'); // Space presses a button when it's let go.
     for (let i = 0; i < 5; i++) await page.keyboard.down(key);
-    await expect(page.getByText('Move 12.00 EGP')).toBeFocused();
+    await expect(field(page, 'Reason')).toBeFocused();
+    await field(page, 'Reason').fill('Sent twice');
     await button(page, 'Reverse 12.00 EGP').focus(); // the worst case: the key is still down here
     for (let i = 0; i < 5; i++) await page.keyboard.down(key);
     await page.keyboard.up(key);
@@ -317,6 +337,7 @@ for (const key of ['Enter', 'Space'] as const) {
     await quiet(page);
     expect(asked).toEqual([]);
     expect(await balanceOf(bob)).toBe(12_00);
+    await field(page, 'Reason').fill('Sent twice');
     await button(page, 'Reverse 12.00 EGP').focus();
     await page.keyboard.press(key);
     await expect(row(page, payment).locator('.status')).toBeVisible();

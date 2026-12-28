@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
 public final class NetworkPlace {
 
     private static final int IPV6_NETWORK_BYTES = 8;
+    /** One customer of a network company can have 65,536 networks that share these. */
+    private static final int IPV6_BLOCK_BYTES = 6;
 
     /** Only what Java reads as an IP address by itself. It would ask DNS about other text. */
     private static final String OCTET = "(25[0-5]|2[0-4]\\d|1?\\d?\\d)";
@@ -33,6 +35,11 @@ public final class NetworkPlace {
         } catch (UnknownHostException e) {
             return null;
         }
+    }
+
+    /** The block of IPv6 networks that a /48 is, or null for anything else. Never equal to a {@link #keyOf}. */
+    public static String blockOf(InetAddress from) {
+        return from instanceof Inet6Address ? HexFormat.of().formatHex(from.getAddress(), 0, IPV6_BLOCK_BYTES) + "/48" : null;
     }
 
     /** Everything that isn't an IP address is one place. Otherwise any made-up text would be a new one. */

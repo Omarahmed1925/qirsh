@@ -13,5 +13,6 @@ public record AdminTransferResponse(
         Instant createdAt,
         @Schema(description = "On a reversal: the transfer it moved back.", nullable = true) Long reversesTransferId,
         @Schema(description = "On a reversal: the email of the admin who made it.", nullable = true) String admin,
+        @Schema(description = "On a reversal: why. Null on the oldest ones.", nullable = true) String reason,
         @Schema(description = "On a transfer that was reversed: the reversal.", nullable = true) Long reversalId) {
 }

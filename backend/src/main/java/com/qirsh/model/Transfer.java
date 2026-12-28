@@ -52,6 +52,10 @@ public class Transfer {
     @JoinColumn(name = "reversed_by_user_id")
     private User reversedBy;
 
+    /** Why. Null for a normal transfer, and for a reversal from before reasons were asked for. */
+    @Column(name = "reversal_reason")
+    private String reversalReason;
+
     protected Transfer() {
     }
 
@@ -68,9 +72,10 @@ public class Transfer {
                 && this.amount == amount;
     }
 
-    public void markAsReversalOf(Transfer first, User admin) {
+    public void markAsReversalOf(Transfer first, User admin, String reason) {
         this.reversesTransferId = first.id;
         this.reversedBy = admin;
+        this.reversalReason = reason;
     }
 
     public Long getId() {

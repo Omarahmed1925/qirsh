@@ -87,10 +87,10 @@ group('who is an admin', () => {
 group('the words on the admin page', () => {
   const payment: AdminTransfer = {
     id: 41, from: 'alice@x.com', to: 'bob@x.com', amount: 15_000, createdAt: '2026-12-25T10:00:00Z',
-    reversesTransferId: null, reversalId: null, admin: null,
+    reversesTransferId: null, reversalId: null, admin: null, reason: null,
   };
   const back: AdminTransfer = {
-    ...payment, id: 57, from: 'bob@x.com', to: 'alice@x.com', reversesTransferId: 41, admin: 'admin@x.com',
+    ...payment, id: 57, from: 'bob@x.com', to: 'alice@x.com', reversesTransferId: 41, admin: 'admin@x.com', reason: 'Sent twice',
   };
 
   it('for a payment', async () => {
@@ -108,6 +108,12 @@ group('the words on the admin page', () => {
     expect(question(added)).toBe('Take back the 150.00 EGP that bob@x.com added?');
     expect(reversed(added)).toBe('Reversed. 150.00 EGP was taken back from bob@x.com.');
     expect(title({ ...back, to: null })).toBe('Added money, taken back from bob@x.com');
+  });
+
+  it('a transfer can be reversed for 30 days', async () => {
+    const { isTooOld } = await import('./components/AdminTransfers');
+    expect(isTooOld(payment, Date.parse('2027-01-24T10:00:00Z'))).toBe(false);
+    expect(isTooOld(payment, Date.parse('2027-01-24T10:00:01Z'))).toBe(true);
   });
 
   it('puts a reversal on top and links the first transfer to it', async () => {

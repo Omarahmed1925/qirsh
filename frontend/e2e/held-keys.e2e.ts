@@ -1,7 +1,7 @@
 /** A key that is held down never sends money that nobody meant to send. Runs in all three browsers. */
 import type { Locator, Page } from '@playwright/test';
 import {
-  NO_ANSWER, PAYMENT, addMoney, alreadyAdded, alreadySent, button, expect, field, fillIn, form, losing, openWallet, pay,
+  KEY_REJECTED, NO_ANSWER, PAYMENT, addMoney, alreadyAdded, alreadySent, button, expect, field, fillIn, form, losing, openWallet, pay,
   quiet, reload, says, submitButton, test as base, toast, type Person,
 } from './support';
 
@@ -188,6 +188,31 @@ test.describe('in a browser that never marks a repeat', () => {
     await fillIn(page, 3, to);
     await button(page, 'Dismiss').focus();
   }
+
+  test('Enter held in the form sends once, whatever comes of it', async ({ page, keys, bob }) => {
+    await fillIn(page, 3, bob);
+    await field(page, 'Amount').focus();
+    await holdWhilePaying(page, 'Enter');
+    expect(keys, 'sent').toHaveLength(1);
+
+    if (!await form(page).isVisible()) await button(page, 'Send money').click();
+    await fillIn(page, 4, bob);
+    await page.route(PAYMENT, (route) => route.abort());
+    await field(page, 'Amount').focus();
+    await hold(page, 'Enter', () => says(page, NO_ANSWER));
+    expect(keys, 'no answer').toHaveLength(2);
+    await page.unroute(PAYMENT);
+
+    // The server knows this key from another payment, so the next try would have a new one.
+    await page.route(PAYMENT, (route) => route.fulfill({ status: 409, contentType: 'application/problem+json',
+      body: JSON.stringify({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'x' }) }));
+    await hold(page, 'Enter', () => says(page, KEY_REJECTED));
+    expect(keys, 'the key was refused').toHaveLength(3);
+    await page.unroute(PAYMENT);
+    await press(page, 'Enter');
+    await formIsClosed(page);
+    expect(keys, 'pressed again').toHaveLength(4);
+  });
 
   for (const kind of ['sending', 'adding'] as const) {
     test(`Enter or Space held on "Dismiss" does nothing in the form, ${kind}`, async ({ page, keys, bob }) => {
