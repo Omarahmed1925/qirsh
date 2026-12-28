@@ -5,9 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -29,7 +27,7 @@ import com.qirsh.model.ScheduledPayment;
 import com.qirsh.repository.ScheduledPaymentRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.service.HeldTransferService.Sent;
-import com.qirsh.util.Money;
+import com.qirsh.util.Words;
 
 /** Payments planned ahead. On its day, each is a normal payment, with the same limits and checks as any other. */
 @Service
@@ -40,7 +38,6 @@ public class ScheduledPaymentService {
     private static final int PAID_FROM_HOUR = 8;
     static final int MOST_PLANNED = 20;
     private static final int BATCH = 100;
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.ENGLISH);
 
     private static final Logger log = LoggerFactory.getLogger(ScheduledPaymentService.class);
 
@@ -93,11 +90,15 @@ public class ScheduledPaymentService {
         }
         ScheduledPayment payment = planned.save(new ScheduledPayment(fromId, toId, amount, note, repeats, firstOn));
         // It moves money later without a login, so the owner must hear of one that someone else planned.
-        notices.add(wallets.findEmailById(fromId), "You planned a payment", """
-                You planned to send %s EGP to %s. The first day is %s.
+        notices.add(wallets.findEmailById(fromId), Words.of("You planned a payment", "خططت لدفعة"), Words.of("""
+                You planned to send %s to %s. The first day is %s.
 
                 If this wasn't you, choose "Forgot your password?" on Qirsh. A new password also stops every planned payment.
-                """.formatted(Money.format(amount), wallets.findEmailById(toId), DAY.format(firstOn)));
+                """, """
+                خططت لإرسال %s إلى %s. أول موعد هو %s.
+
+                إذا لم يكن هذا أنت، فاختر «نسيت كلمة المرور؟» في قرش. كلمة المرور الجديدة توقف أيضًا كل الدفعات المخططة.
+                """).with(Words.pounds(amount), wallets.findEmailById(toId), Words.day(firstOn)));
         return shown(payment);
     }
 
@@ -106,11 +107,15 @@ public class ScheduledPaymentService {
     public void stopAllOf(long userId, String email) {
         int stopped = planned.stopAllOf(userId);
         if (stopped > 0) {
-            notices.add(email, "Your planned payments were stopped", """
+            notices.add(email, Words.of("Your planned payments were stopped", "تم إيقاف دفعاتك المخططة"), Words.of("""
                     You chose a new password, so we stopped what was planned with the old one: %s.
 
                     If you still want them, log in and plan them again.
-                    """.formatted(stopped == 1 ? "1 payment" : stopped + " payments"));
+                    """, """
+                    اخترت كلمة مرور جديدة، فأوقفنا ما خُطط له بالقديمة. عدد الدفعات: %s.
+
+                    إذا كنت ما زلت تريدها، فسجّل الدخول وخطط لها من جديد.
+                    """).with(Words.of(stopped == 1 ? "1 payment" : stopped + " payments", String.valueOf(stopped))));
         }
     }
 
@@ -163,9 +168,14 @@ public class ScheduledPaymentService {
                 Sent sent = payments.send(payment.getFromWalletId(), payment.getToWalletId(), payment.getAmount(),
                         UUID.randomUUID(), payment.getNote());
                 payment.moveOn(today);
-                tell(payment, sent.transfer() != null ? "Your planned payment was sent" : "Your planned payment waits for a check",
-                        sent.transfer() != null ? "We sent %s, as you planned."
-                                : "%s, which you planned, is unusual for you, so someone checks it first. It hasn't left your wallet.");
+                if (sent.transfer() != null) {
+                    tell(payment, Words.of("Your planned payment was sent", "تم إرسال دفعتك المخططة"),
+                            Words.of("We sent %s, as you planned.", "أرسلنا %s كما خططت."));
+                } else {
+                    tell(payment, Words.of("Your planned payment waits for a check", "دفعتك المخططة تنتظر المراجعة"), Words.of(
+                            "%s, which you planned, is unusual for you, so someone checks it first. It hasn't left your wallet.",
+                            "خططت لإرسال %s، وهذا غير معتاد منك، لذلك نراجعه أولًا. لم يخرج المبلغ من محفظتك."));
+                }
                 notifyOwner(payment, sent.transfer() != null ? NotificationKind.PLANNED_SENT : NotificationKind.PLANNED_HELD);
             });
         } catch (ApiException refusal) {
@@ -179,8 +189,11 @@ public class ScheduledPaymentService {
                 }
                 payment.missed();
                 payment.moveOn(today);
-                tell(payment, "Your planned payment wasn't sent", "We couldn't send %s, which you planned. "
-                        + refusal.getMessage().replace("%", "%%") + "\n\nNo money moved. You can still send it yourself.");
+                Words why = Words.of(refusal.getMessage(), inArabic(refusal));
+                tell(payment, Words.of("Your planned payment wasn't sent", "لم تُرسل دفعتك المخططة"), Words.of(
+                        "We couldn't send %s, which you planned. " + why.english().replace("%", "%%")
+                                + "\n\nNo money moved. You can still send it yourself.",
+                        "لم نتمكن من إرسال %s كما خططت. " + why.arabic() + "\n\nلم يتحرك أي مبلغ. ما زال بإمكانك إرساله بنفسك."));
                 notifyOwner(payment, NotificationKind.PLANNED_MISSED);
             });
         }
@@ -190,12 +203,29 @@ public class ScheduledPaymentService {
         notifications.add(payment.getFromWalletId(), kind, payment.getToWalletId(), payment.getAmount());
     }
 
-    /** Without the note, as in every email: it could hold anything. */
-    private void tell(ScheduledPayment payment, String subject, String what) {
-        String next = payment.getNextOn() == null ? "" : "\n\nThe next one is on " + DAY.format(payment.getNextOn())
-                + ". To stop it, log in and look under Planned payments.";
-        notices.add(wallets.findEmailById(payment.getFromWalletId()), subject, what.formatted(Money.format(payment.getAmount())
-                + " EGP to " + wallets.findEmailById(payment.getToWalletId())) + next + "\n");
+    private static String inArabic(ApiException refusal) {
+        return switch (refusal.getCode()) {
+            case "INSUFFICIENT_BALANCE" -> "رصيدك لا يكفي.";
+            case "WALLET_FROZEN" -> "محفظتك مجمدة.";
+            case "ACCOUNT_SUSPENDED" -> "حسابك موقوف.";
+            case "RECIPIENT_UNAVAILABLE" -> "لا يمكن لهذه المحفظة استلام المال الآن.";
+            case "TOO_MANY_WAITING" -> "لديك دفعات كثيرة تنتظر المراجعة.";
+            default -> "سجّل الدخول لمعرفة المزيد.";
+        };
+    }
+
+    /** {@code what} has a place for the amount and who gets it. Without the note, as in every email: it could hold anything. */
+    private void tell(ScheduledPayment payment, Words subject, Words what) {
+        Words payee = Words.of("%s to %s", "%s إلى %s")
+                .with(Words.pounds(payment.getAmount()), wallets.findEmailById(payment.getToWalletId()));
+        Words next = payment.getNextOn() == null ? Words.of("", "") : Words.of("""
+
+
+                The next one is on %s. To stop it, log in and look under Planned payments.""", """
+
+
+                موعد الدفعة التالية %s. لإيقافها، سجّل الدخول وابحث تحت «دفعات مخططة».""").with(Words.day(payment.getNextOn()));
+        notices.add(wallets.findEmailById(payment.getFromWalletId()), subject, Words.of("%s%s\n", "%s%s\n").with(what.with(payee), next));
     }
 
     private ScheduledPaymentResponse shown(ScheduledPayment p) {

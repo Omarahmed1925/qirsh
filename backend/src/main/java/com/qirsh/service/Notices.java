@@ -11,6 +11,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.qirsh.model.Language;
+import com.qirsh.util.Words;
+
 /**
  * Emails that tell someone what happened. One is saved in the transaction that it is about, and sent a moment later. So
  * nobody hears of something that was rolled back, and a mail server that is down only makes it late.
@@ -38,8 +41,16 @@ public class Notices {
 
     /** Joins the transaction of what it is about, and refuses to run without one. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void add(String email, String subject, String text) {
+    void add(String email, String subject, String text) {
         db.sql("insert into notices (email, subject, text) values (?, ?, ?)").params(email, subject, text).update();
+    }
+
+    /** In the language that this person uses. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void add(String email, Words subject, Words text) {
+        Language language = db.sql("select language from users where email = ?").param(email).query(Language.class)
+                .optional().orElse(Language.EN);
+        add(email, subject.in(language), text.in(language));
     }
 
     /** Stops at the first failure: the mail server is probably down. The others are tried in the next run. */

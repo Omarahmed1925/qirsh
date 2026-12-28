@@ -553,6 +553,7 @@ export const ar = {
   'Logged out {device}': 'تم تسجيل خروج {device}',
   'Logged out everywhere else': 'تم تسجيل الخروج من كل الأجهزة الأخرى',
   'Log out everywhere else': 'سجّل الخروج من كل الأجهزة الأخرى',
+  'Choose a language.': 'اختر لغة.',
   'Enter the code from your authenticator app.': 'أدخل الرمز من تطبيق المصادقة.',
   'This code is wrong or was already used. Enter the newest one.': 'هذا الرمز خاطئ أو سبق استخدامه. أدخل أحدث رمز.',
   'Too many wrong codes. Try again in {wait}.': 'رموز خاطئة كثيرة. حاول مرة أخرى بعد {wait}.',

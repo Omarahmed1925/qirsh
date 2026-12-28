@@ -7,8 +7,10 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import com.qirsh.model.Language;
 import com.qirsh.model.Role;
 import com.qirsh.model.User;
 import com.qirsh.model.UserStatus;
@@ -23,7 +25,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.email = :email")
     Optional<User> findByEmailForUpdate(String email);
 
-    boolean existsByEmailAndEmailVerifiedAtIsNotNull(String email);
+    @Modifying
+    @Query("update User u set u.language = :language where u.id = :id")
+    void setLanguage(long id, Language language);
 
     /**
      * What this person may do now. An admin whose wallet is frozen is only a user: if someone else got into the account,

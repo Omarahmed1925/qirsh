@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { fadeAway, openOut } from '../motion';
+import { api, session } from '../api';
 import { changeLanguage, isArabic, t } from '../i18n';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
@@ -197,9 +198,15 @@ export function Toast({ message, inPage = false, onDone }: {
   );
 }
 
+/** The emails follow the page. A slow server doesn't hold the page up: the next login tells it too. */
+async function switchLanguage() {
+  if (session.exists()) await Promise.race([api.setLanguage(isArabic ? 'EN' : 'AR').catch(() => {}), new Promise((done) => setTimeout(done, 1000))]);
+  changeLanguage();
+}
+
 /** Named in the other language, for whoever can't read this one. */
 export const LanguageButton = () => (
-  <Button kind="quiet" onClick={changeLanguage}><span lang={isArabic ? 'en' : 'ar'}>{isArabic ? 'English' : 'العربية'}</span></Button>
+  <Button kind="quiet" onClick={() => void switchLanguage()}><span lang={isArabic ? 'en' : 'ar'}>{isArabic ? 'English' : 'العربية'}</span></Button>
 );
 
 const MOON = 'M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3Z';

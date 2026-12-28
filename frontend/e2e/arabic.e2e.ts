@@ -28,12 +28,15 @@ async function openInArabic(page: Page, person: Person) {
 
 test('the language changes and stays, and the person stays logged in', async ({ page, alice }) => {
   await openInArabic(page, alice);
+  const ofEmails = () => sql(`select language from users where email = '${alice.email}'`);
+  expect(await ofEmails(), 'the emails follow').toBe('AR');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('رصيدك');
   await button(page, 'English').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your balance');
+  expect(await ofEmails()).toBe('EN');
 });
 
 test.describe('in a browser that is in Arabic', () => {

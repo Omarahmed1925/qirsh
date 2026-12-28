@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.qirsh.repository.UserRepository;
+import com.qirsh.util.Words;
 
 /** Sees to it that a held payment doesn't wait forever: admins hear about it, and after a week it ends. */
 @Component
@@ -64,13 +65,21 @@ public class HeldTransferUpkeep {
             return;
         }
         for (String admin : admins) {
-            notices.add(admin, news == 1 ? "A payment is waiting for a check" : news + " payments are waiting for a check", """
+            notices.add(admin, news == 1
+                    ? Words.of("A payment is waiting for a check", "دفعة تنتظر المراجعة")
+                    : Words.of("%s payments are waiting for a check", "دفعات تنتظر المراجعة: %s").with(news), Words.of("""
                     Someone is waiting for a decision in Qirsh. Log in to release or decline it:
 
                     %s/#admin
 
                     A payment that nobody decides about ends after 7 days, and isn't sent.
-                    """.formatted(mailer.appUrl()));
+                    """, """
+                    هناك من ينتظر قرارًا في قرش. سجّل الدخول للموافقة على الدفعة أو رفضها:
+
+                    %s/#admin
+
+                    الدفعة التي لا يقرر أحد بشأنها تنتهي بعد 7 أيام ولا تُرسل.
+                    """).with(mailer.appUrl()));
         }
     }
 }

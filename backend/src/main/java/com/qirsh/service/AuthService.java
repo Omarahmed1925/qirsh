@@ -32,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.qirsh.config.JwtConfig;
 import com.qirsh.config.JwtConfig.JwtProperties;
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.Language;
 import com.qirsh.model.LoginAttempts;
 import com.qirsh.model.SentEmail;
 import com.qirsh.model.User;
@@ -100,19 +101,21 @@ public class AuthService {
 
     /**
      * Emails a link that opens an account, or gives the one that is there a new password. The caller can't tell which,
-     * so nobody can use this to find out who has an account. Returns the address the email went to.
+     * so nobody can use this to find out who has an account. Returns the address the email went to. The language is for a new
+     * account: a stranger can ask for this email too, so an owner gets it in their own.
      */
-    public String register(String email) {
+    public String register(String email, Language language) {
         String address = normalize(email);
         String token = newToken();
         // Recorded before sending, so two requests at once can't both send. The mail server is slow, so we
         // don't hold a database connection while we wait for it.
         SentEmail record = transaction.execute(tx -> recordEmail(address, token));
         try {
-            if (users.existsByEmailAndEmailVerifiedAtIsNotNull(address)) {
-                mailer.sendNewPasswordLink(address, token);
+            User owner = users.findByEmail(address).filter(user -> user.getEmailVerifiedAt() != null).orElse(null);
+            if (owner != null) {
+                mailer.sendNewPasswordLink(address, token, owner.getLanguage());
             } else {
-                mailer.sendLink(address, token);
+                mailer.sendLink(address, token, language);
             }
         } catch (MailException e) {
             log.warn("An email wasn't sent: {}", Mailer.describe(e));
@@ -159,7 +162,7 @@ public class AuthService {
      * its wallet, and every login from before ends. If it has two-step login, that takes a code too: otherwise whoever got
      * into the inbox would need nothing else.
      */
-    public Token verify(String token, String password, String code, String device) {
+    public Token verify(String token, String password, String code, String device, Language language) {
         requireCodeForLink(token, code);
         User user = transaction.execute(tx -> {
             SentEmail link = findLink(token);
@@ -174,6 +177,7 @@ public class AuthService {
             }
             // Milliseconds, so the login token can carry this exact moment. See issueToken.
             owner.verify(passwords.encode(password), Instant.now().truncatedTo(ChronoUnit.MILLIS));
+            owner.setLanguage(language);
             if (isNew) {
                 wallets.save(new Wallet(users.save(owner)));
             } else {
@@ -214,7 +218,7 @@ public class AuthService {
     }
 
     /** The code is only asked for once the password is right, so nobody learns who has two-step login. */
-    public Token login(String email, String password, String code, String ip, String device) {
+    public Token login(String email, String password, String code, String ip, String device, Language language) {
         String address = normalize(email);
         User user = users.findByEmail(address).orElse(null);
         if (!isPassword(address, user, password, ip)) {
@@ -222,7 +226,12 @@ public class AuthService {
         }
         requireUsable(user);
         twoStep.requireCode(user, code, Asked.LOGIN);
+        setLanguage(user.getId(), language);
         return issueToken(user, device);
+    }
+
+    public void setLanguage(long userId, Language language) {
+        transaction.executeWithoutResult(tx -> users.setLanguage(userId, language));
     }
 
     /** For what someone who finds an open login must not be able to do. */

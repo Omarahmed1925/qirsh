@@ -15,8 +15,10 @@ import com.qirsh.dto.Statement;
 import com.qirsh.dto.Statement.Line;
 import com.qirsh.exception.ApiException;
 import com.qirsh.model.Direction;
+import com.qirsh.model.Language;
 import com.qirsh.repository.StatementRepository;
 import com.qirsh.repository.StatementRepository.Entry;
+import com.qirsh.util.Words;
 
 /** Works out statements from the ledger. It only reads, and it never waits for a transfer. */
 @Service
@@ -47,7 +49,7 @@ public class StatementService {
 
     /** All queries see the same moment, so a transfer made meanwhile can't be missing from one and counted in another. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Statement statement(long walletId, String email, YearMonth month) {
+    public Statement statement(long walletId, String email, YearMonth month, Language language) {
         LocalDate today = LocalDate.now(CAIRO);
         YearMonth current = YearMonth.from(today);
         YearMonth first = entries.firstEntryAt(walletId).map(StatementService::monthOf).orElse(null);
@@ -68,11 +70,11 @@ public class StatementService {
         for (Entry entry : entries.entries(walletId, start, end)) {
             boolean in = entry.direction() == Direction.CREDIT;
             balance = in ? Math.addExact(balance, entry.amount()) : Math.subtractExact(balance, entry.amount());
-            lines.add(new Line(entry.createdAt().atZone(CAIRO).toLocalDateTime(), describe(entry),
+            lines.add(new Line(entry.createdAt().atZone(CAIRO).toLocalDateTime(), describe(entry).in(language),
                     in ? entry.amount() : 0, in ? 0 : entry.amount(), balance));
         }
         boolean soFar = month.equals(current);
-        return new Statement(email, month, soFar ? today : month.atEndOfMonth(), soFar, opening, lines);
+        return new Statement(email, month, soFar ? today : month.atEndOfMonth(), soFar, opening, lines, language);
     }
 
     private static YearMonth monthOf(Instant time) {
@@ -80,16 +82,23 @@ public class StatementService {
     }
 
     /** The words the app's activity list uses for the same transfer. */
-    private static String describe(Entry entry) {
+    private static Words describe(Entry entry) {
         boolean in = entry.direction() == Direction.CREDIT;
         String other = entry.otherEmail();
         if (entry.isJar()) {
-            return in ? "From a savings jar" : "To a savings jar";
+            return in ? Words.of("From a savings jar", "من حصالة") : Words.of("To a savings jar", "إلى حصالة");
         }
         if (entry.isReversal()) {
             // The money went back, so whoever gets it now had paid it before.
-            return "Reversal: " + (other == null ? "added money" : (in ? "payment to " : "payment from ") + other);
+            if (other == null) {
+                return Words.of("Reversal: added money", "استرجاع: مبلغ مُضاف");
+            }
+            return (in ? Words.of("Reversal: payment to %s", "استرجاع: دفعة إلى %s")
+                    : Words.of("Reversal: payment from %s", "استرجاع: دفعة من %s")).with(other);
         }
-        return other == null ? "Added money" : (in ? "From " : "To ") + other;
+        if (other == null) {
+            return Words.of("Added money", "إضافة مال");
+        }
+        return (in ? Words.of("From %s", "من %s") : Words.of("To %s", "إلى %s")).with(other);
     }
 }

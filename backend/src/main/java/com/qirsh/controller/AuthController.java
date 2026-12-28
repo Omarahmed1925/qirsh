@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.qirsh.exception.ApiException;
+import com.qirsh.model.Language;
 import com.qirsh.service.AuthService;
 import com.qirsh.service.AuthService.Link;
 import com.qirsh.service.AuthService.Token;
@@ -84,7 +85,7 @@ public class AuthController {
                     + "TOO_MANY_ADDRESSES means that too many different addresses were asked for from one network.")
     EmailSent register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
         emailLimit.count(http.getRemoteAddr(), request.email());
-        return new EmailSent(auth.register(request.email()));
+        return new EmailSent(auth.register(request.email(), languageOf(http)));
     }
 
     @PostMapping("/link")
@@ -101,7 +102,7 @@ public class AuthController {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw ApiException.badRequest("PASSWORD_TOO_LONG", "This password is too long. Use a shorter one.");
         }
-        return auth.verify(request.token(), request.password(), request.code(), deviceOf(http));
+        return auth.verify(request.token(), request.password(), request.code(), deviceOf(http), languageOf(http));
     }
 
     @PostMapping("/login")
@@ -110,7 +111,13 @@ public class AuthController {
             + "says how long is left. A new password ends the wait. CODE_NEEDED means that the password is right, and that "
             + "this account also needs a code. After 5 wrong codes, they are refused for 15 minutes with TOO_MANY_CODES.")
     Token login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return auth.login(request.email(), request.password(), request.code(), http.getRemoteAddr(), deviceOf(http));
+        return auth.login(request.email(), request.password(), request.code(), http.getRemoteAddr(), deviceOf(http),
+                languageOf(http));
+    }
+
+    /** Of the page they use, which the emails to them follow. */
+    private static Language languageOf(HttpServletRequest http) {
+        return Language.of(http.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
     }
 
     private static String deviceOf(HttpServletRequest http) {

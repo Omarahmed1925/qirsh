@@ -24,6 +24,7 @@ import org.springframework.mail.MailParseException;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 
+import com.qirsh.model.Language;
 import com.qirsh.PlainMailServer;
 import com.qirsh.service.Mailer.AppMailProperties;
 
@@ -120,11 +121,11 @@ class MailerTest {
             }
         }, encryptedMail(), new AppMailProperties("Qirsh <no-reply@test.example>", "http://localhost:5173"));
 
-        assertThatThrownBy(() -> mailer.sendLink(address, "abc")).isInstanceOf(MailParseException.class);
-        assertThatThrownBy(() -> mailer.sendNewPasswordLink(address, "abc")).isInstanceOf(MailParseException.class);
+        assertThatThrownBy(() -> mailer.sendLink(address, "abc", Language.EN)).isInstanceOf(MailParseException.class);
+        assertThatThrownBy(() -> mailer.sendNewPasswordLink(address, "abc", Language.EN)).isInstanceOf(MailParseException.class);
         assertThat(sent).isEmpty();
 
-        mailer.sendLink("omar@test.example", "abc");
+        mailer.sendLink("omar@test.example", "abc", Language.EN);
         assertThat(sent).hasSize(1);
     }
 
@@ -139,7 +140,7 @@ class MailerTest {
     void theLocalProfileSendsToAMailServerOnThisComputer() throws Exception {
         try (var server = new PlainMailServer()) {
             app.withPropertyValues("spring.profiles.active=local", "MAIL_PORT=" + server.port())
-                    .run(context -> context.getBean(Mailer.class).sendLink("you@test.example", "abc"));
+                    .run(context -> context.getBean(Mailer.class).sendLink("you@test.example", "abc", Language.EN));
             assertThat(server.received()).contains("http://localhost:5173/#verify=abc");
         }
     }

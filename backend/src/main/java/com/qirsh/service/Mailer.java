@@ -16,7 +16,9 @@ import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.stereotype.Component;
 
+import com.qirsh.model.Language;
 import com.qirsh.service.Mailer.AppMailProperties;
+import com.qirsh.util.Words;
 
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
@@ -91,9 +93,9 @@ public class Mailer {
         return null;
     }
 
-    void sendLink(String to, String token) {
+    void sendLink(String to, String token, Language language) {
         // After the #, so browsers don't send the token to any server and it stays out of access logs.
-        send(to, "Open your Qirsh wallet", """
+        send(to, language, Words.of("Open your Qirsh wallet", "افتح محفظتك في قرش"), Words.of("""
                 Open this link to choose a password and open your wallet:
 
                 %s/#verify=%s
@@ -101,12 +103,20 @@ public class Mailer {
                 The link works for 24 hours, and only once.
 
                 If you didn't ask for this, ignore this email.
-                """.formatted(properties.appUrl(), token));
+                """, """
+                افتح هذا الرابط لاختيار كلمة مرور وفتح محفظتك:
+
+                %s/#verify=%s
+
+                يعمل الرابط لمدة 24 ساعة، ولمرة واحدة فقط.
+
+                إذا لم تطلب هذا، فتجاهل هذه الرسالة.
+                """).with(properties.appUrl(), token));
     }
 
     /** For an address that has a wallet, whether its owner forgot the password or that they have one. */
-    void sendNewPasswordLink(String to, String token) {
-        send(to, "Get back into your Qirsh wallet", """
+    void sendNewPasswordLink(String to, String token, Language language) {
+        send(to, language, Words.of("Get back into your Qirsh wallet", "العودة إلى محفظتك في قرش"), Words.of("""
                 You already have a wallet. If you know your password, log in:
 
                 %1$s
@@ -118,7 +128,19 @@ public class Mailer {
                 The link works for 24 hours, and only once. A new password logs you out everywhere else.
 
                 If you didn't ask for this, ignore this email. Nothing about your account has changed.
-                """.formatted(properties.appUrl(), token));
+                """, """
+                لديك محفظة بالفعل. إذا كنت تعرف كلمة مرورك، فسجّل الدخول:
+
+                %1$s
+
+                إذا نسيتها، فافتح هذا الرابط لاختيار كلمة جديدة:
+
+                %1$s/#verify=%2$s
+
+                يعمل الرابط لمدة 24 ساعة، ولمرة واحدة فقط. كلمة المرور الجديدة تنهي تسجيل دخولك في كل مكان آخر.
+
+                إذا لم تطلب هذا، فتجاهل هذه الرسالة. لم يتغير شيء في حسابك.
+                """).with(properties.appUrl(), token));
     }
 
     /** An email from {@link Notices}. */
@@ -147,6 +169,10 @@ public class Mailer {
             }
         }
         return description.toString();
+    }
+
+    private void send(String to, Language language, Words subject, Words text) {
+        send(to, subject.in(language), text.in(language));
     }
 
     private void send(String to, String subject, String text) {

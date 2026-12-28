@@ -27,6 +27,7 @@ import com.qirsh.repository.UserRepository;
 import com.qirsh.util.SecretBox;
 import com.qirsh.util.Totp;
 import com.qirsh.util.WaitTime;
+import com.qirsh.util.Words;
 
 /** A code from an authenticator app, asked for after the password. */
 @Service
@@ -133,14 +134,20 @@ public class TwoStepService {
             throw wrongCode();
         }
         twoStep.confirm();
-        notices.add(emailOf(userId), "Two-step login is on", """
+        notices.add(emailOf(userId), Words.of("Two-step login is on", "تم تفعيل تسجيل الدخول بخطوتين"), Words.of("""
                 From now on, logging in to Qirsh takes your password and a code from your authenticator app.
 
                 Keep your recovery codes in a safe place. Without your phone, they are the only way in.
 
-                If this wasn't you, someone knows your password. Choose "Forgot your password?" on Qirsh within %d days: that
+                If this wasn't you, someone knows your password. Choose "Forgot your password?" on Qirsh within %s days: that
                 turns it off again.
-                """.formatted(CAN_BE_UNDONE_FOR.toDays()));
+                """, """
+                من الآن، يحتاج تسجيل الدخول إلى قرش إلى كلمة المرور ورمز من تطبيق المصادقة.
+
+                احفظ رموز الاسترداد في مكان آمن. بدون هاتفك، هي الطريقة الوحيدة للدخول.
+
+                إذا لم يكن هذا أنت، فهناك من يعرف كلمة مرورك. اختر «نسيت كلمة المرور؟» في قرش خلال %s أيام، وسيتوقف ذلك.
+                """).with(CAN_BE_UNDONE_FOR.toDays()));
         return newRecoveryCodes(userId);
     }
 
@@ -157,11 +164,15 @@ public class TwoStepService {
         twoSteps.findForUpdate(userId).filter(TwoStep::isOn).ifPresent(twoStep -> {
             recoveryCodes.deleteAllOf(userId);
             twoSteps.delete(twoStep);
-            notices.add(emailOf(userId), "Two-step login is off", """
+            notices.add(emailOf(userId), Words.of("Two-step login is off", "تم إيقاف تسجيل الدخول بخطوتين"), Words.of("""
                     From now on, logging in to Qirsh takes only your password.
 
                     If this wasn't you, choose "Forgot your password?" on Qirsh, and turn two-step login on again.
-                    """);
+                    """, """
+                    من الآن، يحتاج تسجيل الدخول إلى قرش إلى كلمة المرور فقط.
+
+                    إذا لم يكن هذا أنت، فاختر «نسيت كلمة المرور؟» في قرش، ثم فعّل تسجيل الدخول بخطوتين من جديد.
+                    """));
         });
     }
 
@@ -190,14 +201,18 @@ public class TwoStepService {
                 attempts.lock(count);
                 attempts.deleteById(count);
             } else if (tries == MOST_TRIES) {
-                notices.add(user.getEmail(), "Someone may know your password", """
-                        Someone entered %d wrong login codes for your Qirsh account. They could only do that %s.
+                notices.add(user.getEmail(), Words.of("Someone may know your password", "ربما يعرف شخص آخر كلمة مرورك"), Words.of("""
+                        Someone entered %s wrong login codes for your Qirsh account. They could only do that %s.
 
                         If this wasn't you, choose "Forgot your password?" on Qirsh and take a new password.
-                        """.formatted(MOST_TRIES, switch (where) {
-                            case LOGIN -> "with your password";
-                            case NEW_PASSWORD -> "with a link from your email";
-                            case SETTINGS -> "while logged in, with your password";
+                        """, """
+                        أدخل شخص رموز دخول خاطئة لحسابك في قرش %s مرات. لا يمكن ذلك إلا %s.
+
+                        إذا لم يكن هذا أنت، فاختر «نسيت كلمة المرور؟» في قرش واختر كلمة مرور جديدة.
+                        """).with(MOST_TRIES, switch (where) {
+                            case LOGIN -> Words.of("with your password", "بكلمة مرورك");
+                            case NEW_PASSWORD -> Words.of("with a link from your email", "برابط من بريدك");
+                            case SETTINGS -> Words.of("while logged in, with your password", "بعد تسجيل الدخول وبكلمة مرورك");
                         }));
             }
             return ok;

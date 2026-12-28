@@ -19,6 +19,7 @@ import com.qirsh.model.WalletType;
 import com.qirsh.repository.UserRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.repository.WalletStatusChangeRepository;
+import com.qirsh.util.Words;
 
 /** Stops a wallet's money and lets it move again. {@link TransferService} refuses payments from and to a frozen wallet. */
 @Service
@@ -101,26 +102,36 @@ public class WalletFreezeService {
         }
         String by = users.findById(byAdminId).orElseThrow().getEmail();
         for (String email : others) {
-            notices.add(email, "An admin's wallet was frozen", """
+            notices.add(email, Words.of("An admin's wallet was frozen", "تم تجميد محفظة مشرف"), Words.of("""
                     %s froze the wallet of %s, who can't use the admin page until it is unfrozen.
 
                     If this is wrong, open the admin page and unfreeze it.
-                    """.formatted(by, admin.getEmail()));
+                    """, """
+                    جمّد %s محفظة %s، ولا يمكن لصاحبها استخدام صفحة الإدارة حتى يُلغى التجميد.
+
+                    إذا كان هذا خطأ، فافتح صفحة الإدارة وألغِ التجميد.
+                    """).with(by, admin.getEmail()));
         }
     }
 
     /** Not why: a reason is only for admins. */
     private void tellOwner(Wallet wallet) {
         if (wallet.isActive()) {
-            notices.add(wallet.getUser().getEmail(), "Your Qirsh wallet works again", """
+            notices.add(wallet.getUser().getEmail(), Words.of("Your Qirsh wallet works again", "محفظتك في قرش تعمل من جديد"), Words.of("""
                     Your wallet isn't frozen any more. You can send, add and receive money again.
-                    """);
+                    """, """
+                    لم تعد محفظتك مجمدة. يمكنك الإرسال والإضافة والاستلام من جديد.
+                    """));
         } else {
-            notices.add(wallet.getUser().getEmail(), "Your Qirsh wallet is frozen", """
+            notices.add(wallet.getUser().getEmail(), Words.of("Your Qirsh wallet is frozen", "تم تجميد محفظتك في قرش"), Words.of("""
                     We froze your wallet, so you can't send, add or receive money for now. Your money is still there.
 
                     We'll email you when it works again.
-                    """);
+                    """, """
+                    جمّدنا محفظتك، فلا يمكنك الإرسال أو الإضافة أو الاستلام الآن. مالك ما زال فيها.
+
+                    سنرسل إليك رسالة عندما تعمل من جديد.
+                    """));
         }
     }
 

@@ -15,10 +15,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.qirsh.dto.Statement;
+import com.qirsh.model.Language;
 import com.qirsh.exception.ApiException;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.service.StatementCsv;
@@ -69,12 +71,13 @@ public class StatementController {
     @GetMapping("/statements/{month}")
     @Operation(summary = "Download a month of your transfers as a PDF or CSV file")
     void download(@AuthenticationPrincipal Jwt login, @PathVariable YearMonth month, @RequestParam Format format,
-            HttpServletResponse response) throws IOException {
+            @RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage, HttpServletResponse response) throws IOException {
         long walletId = walletOf(login);
         // Sent from inside the turn: someone who reads slowly keeps the file in memory, and can only do that once.
         try (var turn = limit.turnOf(walletId)) {
             byte[] file = limit.make(() -> {
-                Statement statement = service.statement(walletId, login.getClaimAsString("email"), month);
+                Statement statement = service.statement(walletId, login.getClaimAsString("email"), month,
+                        Language.of(acceptLanguage));
                 return format == Format.pdf ? StatementPdf.write(statement) : StatementCsv.write(statement);
             });
             String name = "qirsh-statement-" + month + "." + format;

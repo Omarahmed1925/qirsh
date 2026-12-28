@@ -25,8 +25,8 @@ import com.qirsh.repository.PaymentRequestRepository.Row;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.service.HeldTransferService.Sent;
-import com.qirsh.util.Money;
 import com.qirsh.util.WaitTime;
+import com.qirsh.util.Words;
 
 /** People ask each other for money. Paying one is a normal payment, with the same checks as any other. */
 @Service
@@ -89,11 +89,15 @@ public class PaymentRequestService {
         requireNotTooMany(requesterId);
         PaymentRequest request = requests.save(new PaymentRequest(requesterId, payerId, amount, note));
         // Without the note: it's a stranger's text, and this email comes from us.
-        notices.add(wallets.findEmailById(payerId), "Someone asks you for money", """
-                %s asks you for %s EGP on Qirsh.
+        notices.add(wallets.findEmailById(payerId), Words.of("Someone asks you for money", "هناك من يطلب منك مالًا"), Words.of("""
+                %s asks you for %s on Qirsh.
 
                 To pay or decline, log in and open Requests. Only pay people you know.
-                """.formatted(wallets.findEmailById(requesterId), Money.format(amount)));
+                """, """
+                يطلب منك %s مبلغ %s على قرش.
+
+                للدفع أو الرفض، سجّل الدخول وافتح «الطلبات». لا تدفع إلا لمن تعرفه.
+                """).with(wallets.findEmailById(requesterId), Words.pounds(amount)));
         notifications.add(payerId, NotificationKind.REQUESTED, requesterId, amount);
         return shownToRequester(request);
     }

@@ -3,9 +3,7 @@ package com.qirsh.service;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -24,7 +22,7 @@ import com.qirsh.repository.JarRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.UserRepository;
 import com.qirsh.repository.WalletRepository;
-import com.qirsh.util.Money;
+import com.qirsh.util.Words;
 
 /** Undoes a transfer by making a new one the other way, so the history stays as it was. */
 @Service
@@ -32,8 +30,7 @@ public class ReversalService {
 
     /** After this, people count on the money being theirs. An older mistake needs a new payment. */
     private static final Duration CAN_BE_REVERSED_FOR = Duration.ofDays(30);
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
-            .withZone(ZoneId.of("Africa/Cairo"));
+    private static final ZoneId CAIRO = ZoneId.of("Africa/Cairo");
 
     private final TransferService service;
     private final TransferRepository transfers;
@@ -130,21 +127,36 @@ public class ReversalService {
 
     /** Only the person who loses the money hears why. Nobody hears which admin it was. */
     private void tellBoth(Transfer first, String reason) {
-        String amount = Money.format(first.getAmount()) + " EGP";
-        String day = DAY.format(first.getCreatedAt());
+        Words amount = Words.pounds(first.getAmount());
+        Words day = Words.day(first.getCreatedAt().atZone(CAIRO));
         String sender = emailOf(first.getFrom().getUser());
         String receiver = emailOf(first.getTo().getUser());
-        notices.add(receiver, sender == null ? "Money you added was taken back" : "A payment to you was reversed", """
-                %s on %s. We took this money back out of your wallet%s.
+        if (sender == null) {
+            notices.add(receiver, Words.of("Money you added was taken back", "تم سحب مبلغ أضفته"), Words.of("""
+                    You added %s on %s. We took this money back out of your wallet.
+
+                    The reason: %s
+                    """, """
+                    أضفت %s في %s. سحبنا هذا المبلغ من محفظتك.
+
+                    السبب: %s
+                    """).with(amount, day, reason));
+            return;
+        }
+        notices.add(receiver, Words.of("A payment to you was reversed", "تم استرجاع دفعة وصلت إليك"), Words.of("""
+                %s sent you %s on %s. We took this money back out of your wallet and returned it.
 
                 The reason: %s
-                """.formatted(sender == null ? "You added " + amount : sender + " sent you " + amount, day,
-                sender == null ? "" : " and returned it", reason));
-        if (sender != null) {
-            notices.add(sender, "Your payment came back", """
-                    You sent %s to %s on %s. We reversed this payment, so the money is in your wallet again.
-                    """.formatted(amount, receiver, day));
-        }
+                """, """
+                أرسل إليك %s مبلغ %s في %s. سحبنا هذا المبلغ من محفظتك وأعدناه إلى صاحبه.
+
+                السبب: %s
+                """).with(sender, amount, day, reason));
+        notices.add(sender, Words.of("Your payment came back", "عادت إليك دفعتك"), Words.of("""
+                You sent %s to %s on %s. We reversed this payment, so the money is in your wallet again.
+                """, """
+                أرسلت %s إلى %s في %s. استرجعنا هذه الدفعة، فعاد المبلغ إلى محفظتك.
+                """).with(amount, receiver, day));
     }
 
     /** The transfer's own messages speak to the person who sends the money, which isn't the admin. */

@@ -1,4 +1,4 @@
-import { fromServer, t } from './i18n';
+import { fromServer, t, isArabic } from './i18n';
 
 export interface Wallet {
   id: number;
@@ -237,6 +237,8 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
   let data: { code?: string; detail?: string; fields?: Record<string, string> } & T;
   const startedWith = token;
   const headers = new Headers();
+  // For the language of the emails and files that come of it. The browser's own could be another one than the page's.
+  headers.set('Accept-Language', isArabic ? 'ar' : 'en');
   if (body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
@@ -377,6 +379,8 @@ export const api = {
   checkLink: (token: string) => request<{ email: string; hasWallet: boolean; needsCode: boolean }>('POST', '/auth/link', { token }),
   verify: (token: string, password: string, code = '') => enter('verify', { token, password, code: code || null }),
   login: (email: string, password: string, code = '') => enter('login', { email, password, code: code || null }),
+  /** Of the emails to this person. */
+  setLanguage: (language: 'EN' | 'AR') => request<void>('PUT', '/settings/language', { language }),
   security: () => request<Security>('GET', '/security'),
   startTwoStep: (password: string) => request<TwoStepSetup>('POST', '/security/two-step/start', { password }),
   /** Returns the recovery codes. They can't be asked for again. */
