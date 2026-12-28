@@ -1,14 +1,16 @@
 import type { Transfer } from '../api';
 import { formatAmount, isOut, signed } from '../money';
+import { LOCALE, t as tr } from '../i18n';
 
 export function describe(t: Transfer) {
   if (t.reversesTransferId) {
     // The money went back, so whoever sends it now had received it before.
-    return `Reversal: ${t.counterparty === null ? 'added money' : `payment ${t.kind === 'SENT' ? 'from' : 'to'} ${t.counterparty}`}`;
+    return t.counterparty === null ? tr('Reversal: added money')
+      : tr(t.kind === 'SENT' ? 'Reversal: payment from {email}' : 'Reversal: payment to {email}', { email: t.counterparty });
   }
-  if (t.kind === 'TO_JAR') return `Into your jar ${t.jar}`;
-  if (t.kind === 'FROM_JAR') return `Out of your jar ${t.jar}`;
-  return t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
+  if (t.kind === 'TO_JAR') return tr('Into your jar {jar}', { jar: t.jar ?? '' });
+  if (t.kind === 'FROM_JAR') return tr('Out of your jar {jar}', { jar: t.jar ?? '' });
+  return t.kind === 'TOP_UP' ? tr('Added money') : tr(t.kind === 'SENT' ? 'To {counterparty}' : 'From {counterparty}', { counterparty: t.counterparty ?? '' });
 }
 
 /**
@@ -16,27 +18,26 @@ export function describe(t: Transfer) {
  * decides how to pay again, so it must already include that earlier payment.
  */
 export function announce(t: Transfer, alreadyKnown: boolean, balance: number) {
-  const amount = `${formatAmount(t.amount)} EGP`;
+  const amount = tr('{amount} EGP', { amount: formatAmount(t.amount) });
   const sent = t.kind === 'SENT';
   if (alreadyKnown) {
-    return `Your earlier ${amount} had already gone through, so nothing more was moved. ${
-      !sent ? 'To add more, add it once more.'
-        : balance < t.amount ? 'To pay again, add money first, then send it once more.'
-          : 'To pay again, send it once more.'}`;
+    return tr('Your earlier {amount} had already gone through, so nothing more was moved. {more}', { amount, more: !sent ? tr('To add more, add it once more.')
+        : balance < t.amount ? tr('To pay again, add money first, then send it once more.')
+          : tr('To pay again, send it once more.') });
   }
-  return sent ? `Sent ${amount} to ${t.counterparty}` : `Added ${amount}`;
+  return sent ? tr('Sent {amount} to {counterparty}', { amount, counterparty: t.counterparty ?? '' }) : tr('Added {amount}', { amount });
 }
 
-const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
-const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const time = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', hour12: true });
+const day = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
 function dayName(iso: string) {
   const date = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return 'Today';
-  return date.toDateString() === yesterday.toDateString() ? 'Yesterday' : day.format(date);
+  if (date.toDateString() === today.toDateString()) return tr('Today');
+  return date.toDateString() === yesterday.toDateString() ? tr('Yesterday') : day.format(date);
 }
 
 /** `dayLevel` is the heading level of a day: one below the title above the list. */

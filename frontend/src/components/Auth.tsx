@@ -2,13 +2,14 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import type { Entry } from './LinkPage';
 import { Banner, Button, Field, Heading, Outcome } from './ui';
+import { rich, t } from '../i18n';
 
 type Errors = { email?: string; password?: string; form?: string };
 
 const WORDS = {
-  register: { title: 'Open your wallet', lede: 'Hold money and send it to anyone who has a Qirsh account.', ask: 'Already have one?', other: 'Log in' },
-  login: { title: 'Log in to your wallet', lede: 'Your money is where you left it.', ask: 'New to Qirsh?', other: 'Open a wallet' },
-  forgot: { title: 'Get a new password', lede: "We'll email you a link to choose a new one.", ask: 'Remembered it?', other: 'Log in' },
+  register: { title: t('Open your wallet'), lede: t('Hold money and send it to anyone who has a Qirsh account.'), ask: t('Already have one?'), other: t('Log in') },
+  login: { title: t('Log in to your wallet'), lede: t('Your money is where you left it.'), ask: t('New to Qirsh?'), other: t('Open a wallet') },
+  forgot: { title: t('Get a new password'), lede: t("We'll email you a link to choose a new one."), ask: t('Remembered it?'), other: t('Log in') },
 } as const;
 
 export function Auth({ start, notice, email, onEmail, onEnter }: {
@@ -33,8 +34,8 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
   const words = WORDS[mode];
 
   const check = (mail: string, pass: string): Errors => ({
-    ...(/^\S+@\S+\.\S+$/.test(mail.trim()) ? {} : { email: mail.trim() ? "This doesn't look like an email address." : 'Enter your email.' }),
-    ...(!loggingIn || pass ? {} : { password: 'Enter your password.' }),
+    ...(/^\S+@\S+\.\S+$/.test(mail.trim()) ? {} : { email: mail.trim() ? t("This doesn't look like an email address.") : t('Enter your email.') }),
+    ...(!loggingIn || pass ? {} : { password: t('Enter your password.') }),
   });
 
   const show = (found: Errors) => {
@@ -104,27 +105,27 @@ export function Auth({ start, notice, email, onEmail, onEnter }: {
       <h1 key={mode}>{words.title}</h1>
       <p className="lede" key={`${mode} lede`}>{words.lede}</p>
       {notice && <Banner>{notice}</Banner>}
-      <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" ref={emailInput}
-        value={email} error={errors.email} hint={mode === 'register' ? "We'll send a link to check that it's yours." : undefined}
+      <Field label={t('Email')} name="email" type="email" inputMode="email" autoComplete="email" ref={emailInput}
+        value={email} error={errors.email} hint={mode === 'register' ? t("We'll send a link to check that it's yours.") : undefined}
         onValue={(v) => { onEmail(v); change(v, password); }} />
       {loggingIn && (
-        <Field label="Password" name="password" type="password" autoComplete="current-password"
+        <Field label={t('Password')} name="password" type="password" autoComplete="current-password"
           ref={passwordInput} value={password} error={errors.password}
           onValue={(v) => { setPassword(v); change(email, v); }} />
       )}
       <Button type="submit" kind={unverified ? 'secondary' : 'primary'} busy={busy === 'form'}
-        busyLabel={loggingIn ? 'Logging in' : 'Sending'}>
-        {loggingIn ? 'Log in' : 'Email me a link'}
+        busyLabel={loggingIn ? t('Logging in') : t('Sending')}>
+        {loggingIn ? t('Log in') : t('Email me a link')}
       </Button>
       <p className="swap">
         {words.ask}{' '}
         <button type="button" className="link" onClick={() => open(loggingIn ? 'register' : 'login')}>{words.other}</button>
-        {loggingIn && <><br /><button type="button" className="link" onClick={() => open('forgot')}>Forgot your password?</button></>}
+        {loggingIn && <><br /><button type="button" className="link" onClick={() => open('forgot')}>{t('Forgot your password?')}</button></>}
       </p>
       <div className="outcomes">
         <Outcome waiting={busy === 'form'}
-          text={unverified && 'We need to check that this email is yours. Open the link we send you, then choose a new password.'}>
-          <Button busy={busy === 'link'} busyLabel="Sending" onClick={() => void run('link', sendLink)}>Email me a link</Button>
+          text={unverified && t('We need to check that this email is yours. Open the link we send you, then choose a new password.')}>
+          <Button busy={busy === 'link'} busyLabel={t('Sending')} onClick={() => void run('link', sendLink)}>{t('Email me a link')}</Button>
         </Outcome>
         <Outcome kind="danger" waiting={busy !== null} text={errors.form} />
       </div>
@@ -154,15 +155,15 @@ function CheckEmail({ email, onChange }: { email: string; onChange: () => void }
 
   return (
     <div className="auth">
-      <Heading>Check your email</Heading>
-      <p>We sent an email to <b>{email}</b>. Open the link in it to continue. The link works for 24 hours.</p>
-      <p className="lede">Can't find it? Look in your spam folder.</p>
+      <Heading>{t('Check your email')}</Heading>
+      <p>{rich('We sent an email to {email}. Open the link in it to continue. The link works for 24 hours.', { email: <b>{email}</b> })}</p>
+      <p className="lede">{t("Can't find it? Look in your spam folder.")}</p>
       <div className="row">
-        <Button kind="secondary" busy={busy} busyLabel="Sending" onClick={sendAgain}>Send it again</Button>
-        <Button kind="quiet" onClick={onChange}>Use a different email</Button>
+        <Button kind="secondary" busy={busy} busyLabel={t('Sending')} onClick={sendAgain}>{t('Send it again')}</Button>
+        <Button kind="quiet" onClick={onChange}>{t('Use a different email')}</Button>
       </div>
       <div className="outcomes">
-        <Outcome kind="done" waiting={busy} text={sentAgain && 'We sent it again.'} />
+        <Outcome kind="done" waiting={busy} text={sentAgain && t('We sent it again.')} />
         <Outcome kind="danger" waiting={busy} text={error} />
       </div>
     </div>

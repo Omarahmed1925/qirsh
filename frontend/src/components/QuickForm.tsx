@@ -4,6 +4,7 @@ import { ignoreHeldKey, useFreshKeys } from '../keys';
 import { amountProblem, formatAmount, parseAmount } from '../money';
 import { Frequent, noteProblem } from './MoneyForm';
 import { AlertIcon, Button, Field } from './ui';
+import { t } from '../i18n';
 
 export interface Values { email: string; name: string; amount: number; note: string }
 type FieldName = 'email' | 'name' | 'amount' | 'note';
@@ -13,7 +14,7 @@ type Errors = Partial<Record<FieldName | 'form', string>>;
  * A short form that opens in place of the button for it: asking for money, a new jar, money in and out of a jar. Sending
  * and adding money have a form of their own.
  */
-export function QuickForm({ title, fields, people = [], most, submit, busyLabel, hint, errorsAt = {}, emailMissing = "Enter the email of the person you're asking.", children, onSubmit, onCheck, onCancel }: {
+export function QuickForm({ title, fields, people = [], most, submit, busyLabel, hint, errorsAt = {}, emailMissing = t("Enter the email of the person you're asking."), children, onSubmit, onCheck, onCancel }: {
   title: string;
   /** Its fields, and the label of each. */
   fields: Partial<Record<FieldName, string>>;
@@ -57,9 +58,9 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
   function check(): Errors {
     const found: Errors = {};
     if (fields.email && !email) found.email = emailMissing;
-    else if (fields.email && !/^\S+@\S+\.\S+$/.test(email)) found.email = "This doesn't look like an email address.";
-    if (fields.name && !text.name.trim()) found.name = 'Give the jar a name.';
-    else if (fields.name && [...text.name.trim()].length > 40) found.name = 'Use at most 40 characters.';
+    else if (fields.email && !/^\S+@\S+\.\S+$/.test(email)) found.email = t("This doesn't look like an email address.");
+    if (fields.name && !text.name.trim()) found.name = t('Give the jar a name.');
+    else if (fields.name && [...text.name.trim()].length > 40) found.name = t('Use at most 40 characters.');
     if (fields.amount) {
       const problem = amountProblem(text.amount) ?? (most && amount! > most.amount ? most.problem : null);
       if (problem) found.amount = problem;
@@ -92,7 +93,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
       if (!open.current) return;
       const at = errorsAt[code];
       if (at) show({ [at]: message });
-      else if (code === 'OFFLINE') show({ form: "We didn't hear back. Try again: it won't happen twice." });
+      else if (code === 'OFFLINE') show({ form: t("We didn't hear back. Try again: it won't happen twice.") });
       else if (about) show({ email: about.fromEmail ?? about.toEmail, name: about.name, amount: about.amount, note: about.note });
       else show({ form: message });
     }
@@ -108,7 +109,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
   return (
     <form className="money-form" ref={form} onSubmit={send} onKeyDown={ignoreHeldKey} noValidate aria-label={title}>
       <h2>{title}</h2>
-      {fields.email && <Field {...props('email')} type="email" inputMode="email" hint="Their email on Qirsh." />}
+      {fields.email && <Field {...props('email')} type="email" inputMode="email" hint={t('Their email on Qirsh.')} />}
       {fields.email && (
         <Frequent people={people} chosen={email} onChoose={(person) => {
           setText({ ...text, email: person });
@@ -116,14 +117,14 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
           input('amount')?.focus();
         }} />
       )}
-      {fields.name && <Field {...props('name')} dir="auto" hint="What are you saving for?" />}
-      {fields.amount && <Field {...props('amount')} inputMode="decimal" suffix="EGP" hint={hint?.(usable ? amount : null)} />}
+      {fields.name && <Field {...props('name')} dir="auto" hint={t('What are you saving for?')} />}
+      {fields.amount && <Field {...props('amount')} inputMode="decimal" suffix={t('EGP')} hint={hint?.(usable ? amount : null)} />}
       {children}
-      {fields.note && <Field {...props('note')} dir="auto" hint="Optional. They see it too." />}
+      {fields.note && <Field {...props('note')} dir="auto" hint={t('Optional. They see it too.')} />}
       <div role="alert">{errors.form && <p className="banner danger"><AlertIcon /> {errors.form}</p>}</div>
       <div className="row">
-        <Button type="submit" busy={busy} busyLabel={busyLabel}>{submit}{usable ? ` ${formatAmount(amount)} EGP` : ''}</Button>
-        <Button kind="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button type="submit" busy={busy} busyLabel={busyLabel}>{submit}{usable ? ` ${t('{amount} EGP', { amount: formatAmount(amount) })}` : ''}</Button>
+        <Button kind="secondary" disabled={busy} onClick={onCancel}>{t('Cancel')}</Button>
       </div>
     </form>
   );

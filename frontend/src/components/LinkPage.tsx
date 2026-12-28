@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import { AlertIcon, Button, DoneIcon, Field, Heading, Outcome } from './ui';
+import { rich, t } from '../i18n';
 
 export type Entry = 'register' | 'login';
 
 /** Why a link can't be used, and what to do instead. */
 const DEAD_ENDS: Record<string, { title: string; text: string; next: Entry; action: string }> = {
-  LINK_EXPIRED: { title: 'This link has expired', text: 'Links work for 24 hours. Get a new one to continue.', next: 'register', action: 'Get a new link' },
-  LINK_USED: { title: 'This link was already used', text: 'Log in with the password you chose.', next: 'login', action: 'Log in' },
-  LINK_INVALID: { title: "This link doesn't work", text: 'Part of it may be missing. Open it from the email again, or get a new one.', next: 'register', action: 'Get a new link' },
-  ACCOUNT_SUSPENDED: { title: "You can't use this account", text: "It is suspended. Your new password is saved, but it won't work until the suspension ends.", next: 'login', action: 'Go to log in' },
+  LINK_EXPIRED: { title: t('This link has expired'), text: t('Links work for 24 hours. Get a new one to continue.'), next: 'register', action: t('Get a new link') },
+  LINK_USED: { title: t('This link was already used'), text: t('Log in with the password you chose.'), next: 'login', action: t('Log in') },
+  LINK_INVALID: { title: t("This link doesn't work"), text: t('Part of it may be missing. Open it from the email again, or get a new one.'), next: 'register', action: t('Get a new link') },
+  ACCOUNT_SUSPENDED: { title: t("You can't use this account"), text: t("It is suspended. Your new password is saved, but it won't work until the suspension ends."), next: 'login', action: t('Go to log in') },
 };
 
 type State =
@@ -47,7 +48,7 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   useEffect(() => { void load(); }, [load]);
 
   const check = (value: string) =>
-    !value ? 'Choose a password.' : value.length < 8 ? 'Use at least 8 characters.' : undefined;
+    !value ? t('Choose a password.') : value.length < 8 ? t('Use at least 8 characters.') : undefined;
 
   const show = (found: typeof errors) => {
     setErrors(found);
@@ -77,7 +78,7 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   if (state.step === 'checking') {
     return (
       // The shapes of the form below, so nothing moves when it arrives.
-      <div className="auth skeleton" role="status" aria-label="Checking your link">
+      <div className="auth skeleton" role="status" aria-label={t('Checking your link')}>
         <i className="title" /><i className="line lede" />
         <div className="field"><i className="line" /><i className="input" /><i className="note" /></div>
         <i className="button" />
@@ -88,9 +89,9 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
     return (
       <div className="failed">
         <AlertIcon />
-        <Heading>We couldn't check your link</Heading>
+        <Heading>{t("We couldn't check your link")}</Heading>
         <p role="alert">{state.message}</p>
-        <Button onClick={load}>Try again</Button>
+        <Button onClick={load}>{t('Try again')}</Button>
       </div>
     );
   }
@@ -108,17 +109,17 @@ export function LinkPage({ token, onEmail, onEnter, onLeave }: {
   }
   return (
     <form className="auth" onSubmit={submit} noValidate>
-      <Heading>{state.hasWallet ? 'Choose a new password' : 'Choose a password'}</Heading>
+      <Heading>{state.hasWallet ? t('Choose a new password') : t('Choose a password')}</Heading>
       <p className="lede">
-        You'll use it to log in as <b>{state.email}</b>.{state.hasWallet && ' You\'ll be logged out everywhere else.'}
+        {rich("You'll use it to log in as {email}.", { email: <b>{state.email}</b> })}{state.hasWallet && ` ${t("You'll be logged out everywhere else.")}`}
       </p>
       {/* Tells password managers which account the new password is for. */}
       <input type="email" name="email" autoComplete="username" value={state.email} readOnly hidden />
-      <Field label="Password" name="password" type="password" autoComplete="new-password" ref={input}
-        value={password} error={errors.password} hint="At least 8 characters."
+      <Field label={t('Password')} name="password" type="password" autoComplete="new-password" ref={input}
+        value={password} error={errors.password} hint={t('At least 8 characters.')}
         onValue={(v) => { setPassword(v); if (checked) setErrors({ password: check(v) }); }} />
-      <Button type="submit" busy={busy} busyLabel="Opening your wallet">
-        {state.hasWallet ? 'Save and open wallet' : 'Open wallet'}
+      <Button type="submit" busy={busy} busyLabel={t('Opening your wallet')}>
+        {state.hasWallet ? t('Save and open wallet') : t('Open wallet')}
       </Button>
       <div className="outcomes"><Outcome kind="danger" waiting={busy} text={errors.form} /></div>
     </form>

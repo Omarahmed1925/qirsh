@@ -1,7 +1,7 @@
 /* Every color, size and duration in the app. tokens.test.ts checks the contrast of both themes. */
 :root {
-  --font: 'Instrument Sans Variable', system-ui, sans-serif;
-  --font-display: 'Anybody Variable', var(--font);
+  --font: 'Instrument Sans Variable', 'Readex Pro Variable', system-ui, sans-serif;
+  --font-display: 'Anybody Variable', 'Alexandria Variable', var(--font);
 
   --text-s: 0.875rem;
   --text-m: 1rem;

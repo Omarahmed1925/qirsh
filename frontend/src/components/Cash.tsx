@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { asCash, isNote, pieceName, type Piece } from '../cash';
+import { asCash, isNote, pieceName, restInWords, type Piece } from '../cash';
 import { fadeAway } from '../motion';
+import { t } from '../i18n';
 
 /** So many of one kind are drawn. The label under them has the real count. */
 const MOST_DRAWN = 5;
@@ -82,7 +83,7 @@ export function Cash({ amount }: { amount: number }) {
   const { pieces, rest } = asCash(amount);
   let turn = 0;
   return (
-    <ul className="cash" aria-label="In notes and coins">
+    <ul className="cash" aria-label={t('In notes and coins')}>
       {pieces.map(({ piece, count }) => (
         <li key={piece} className={isNote(piece) ? 'notes' : 'coins'}>
           <span className="pile" aria-hidden="true">
@@ -91,7 +92,7 @@ export function Cash({ amount }: { amount: number }) {
           <span>{count.toLocaleString('en')} × {pieceName(piece)}</span>
         </li>
       ))}
-      {rest > 0 && <li className="rest">{rest} more {rest === 1 ? 'piaster' : 'piasters'}</li>}
+      {rest > 0 && <li className="rest">{restInWords(rest)}</li>}
     </ul>
   );
 }

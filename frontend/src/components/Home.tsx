@@ -10,6 +10,7 @@ import { MoneyForm } from './MoneyForm';
 import { MyCode } from './MyCode';
 import { PlanForm, PlannedPayments } from './Planned';
 import { AlertIcon, Button } from './ui';
+import { t } from '../i18n';
 
 /** How many of the newest transfers the wallet page shows. The activity page has them all. */
 const NEWEST = 6;
@@ -35,8 +36,8 @@ function Balance({ piasters }: { piasters: number }) {
   }, [piasters, reduced]);
   return (
     <p className="balance">
-      <span className="sr-only">You have {formatAmount(piasters)} EGP</span>
-      <span aria-hidden="true">{formatAmount(shown)} <small>EGP</small></span>
+      <span className="sr-only">{t('You have {amount} EGP', { amount: formatAmount(piasters) })}</span>
+      <span aria-hidden="true">{formatAmount(shown)} <small>{t('EGP')}</small></span>
     </p>
   );
 }
@@ -113,9 +114,9 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
       <div className="band" hidden={!shown || failed}>
         {wallet && shown && (
           <div className="money">
-            <h1 className="balance-label" ref={title} tabIndex={-1}>Your balance</h1>
+            <h1 className="balance-label" ref={title} tabIndex={-1}>{t('Your balance')}</h1>
             <Balance piasters={wallet.balance} />
-            {aside > 0 && <a className="link aside" href="#jars">{formatAmount(aside)} EGP in savings jars</a>}
+            {aside > 0 && <a className="link aside" href="#jars">{t('{amount} EGP in savings jars', { amount: formatAmount(aside) })}</a>}
           </div>
         )}
         {!wallet && <div className="skeleton money"><i style={{ width: '7rem' }} /><i className="tall" /></div>}
@@ -124,21 +125,21 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
       {shown && failed && (
         <div className="failed">
           <AlertIcon />
-          <h1 ref={title} tabIndex={-1}>Your wallet didn't load</h1>
+          <h1 ref={title} tabIndex={-1}>{t("Your wallet didn't load")}</h1>
           <p role="alert">{failure}</p>
-          <Button onClick={() => { takeFocus.current = true; void load(); }}>Try again</Button>
+          <Button onClick={() => { takeFocus.current = true; void load(); }}>{t('Try again')}</Button>
         </div>
       )}
       {shown && !wallet && !failed && <Skeleton />}
       {shown && wallet && (
         <div className="columns">
           <div className="actions">
-            {failure && <p className="banner danger" role="alert"><AlertIcon /> This may be out of date. {failure}</p>}
+            {failure && <p className="banner danger" role="alert"><AlertIcon /> {t('This may be out of date.')} {failure}</p>}
             {/* Always on the page, because a screen reader reads out only what changes in a region it already knows. */}
             <div role="status">
               {frozen && (
                 <p className="banner" ref={frozenBanner} tabIndex={-1}>
-                  <AlertIcon /> Your wallet is frozen. You can't send, add or receive money until an admin unfreezes it.
+                  <AlertIcon /> {t("Your wallet is frozen. You can't send, add or receive money until an admin unfreezes it.")}
                 </p>
               )}
             </div>
@@ -151,10 +152,10 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
               }} />
             ) : (
               <div className="row">
-                <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>Send money</Button>
-                <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
-                <Button ref={codeButton} kind="quiet" disabled={frozen} onClick={() => setForm('code')}>Show my code</Button>
-                <Button ref={planButton} kind="quiet" disabled={frozen} onClick={() => setForm('plan')}>Plan a payment</Button>
+                <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>{t('Send money')}</Button>
+                <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>{t('Add money')}</Button>
+                <Button ref={codeButton} kind="quiet" disabled={frozen} onClick={() => setForm('code')}>{t('Show my code')}</Button>
+                <Button ref={planButton} kind="quiet" disabled={frozen} onClick={() => setForm('plan')}>{t('Plan a payment')}</Button>
               </div>
             )}
             <HeldPayments list={held}
@@ -171,11 +172,11 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
           </div>
           <section className="activity" aria-labelledby="activity-title">
             <div className="activity-head">
-              <h2 id="activity-title">Activity</h2>
-              {(transfers.length > NEWEST || state.hasOlder) && <a className="link" href="#activity">See all</a>}
+              <h2 id="activity-title">{t('Activity')}</h2>
+              {(transfers.length > NEWEST || state.hasOlder) && <a className="link" href="#activity">{t('See all')}</a>}
             </div>
             {transfers.length ? <Activity transfers={transfers.slice(0, NEWEST)} />
-              : <p className="empty">Nothing has moved yet. Add money, then send some to a friend's email.</p>}
+              : <p className="empty">{t("Nothing has moved yet. Add money, then send some to a friend's email.")}</p>}
           </section>
         </div>
       )}
@@ -185,7 +186,7 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
 
 function Skeleton() {
   return (
-    <div className="skeleton" role="status" aria-label="Loading your wallet">
+    <div className="skeleton" role="status" aria-label={t('Loading your wallet')}>
       <i className="buttons" /><i style={{ width: '6rem' }} /><i /><i /><i />
     </div>
   );

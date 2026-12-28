@@ -11,7 +11,7 @@ export async function setLook(page: Page, { width, theme, text }: Look) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   if (await page.locator('html').getAttribute('data-theme') !== theme) {
     // Through the app's own button, so its label is right. A script's click leaves the focus where it was.
-    await page.locator('header').getByRole('button', { name: / theme$/ }).evaluate((b: HTMLElement) => b.click());
+    await page.locator('header').getByRole('button', { name: / theme$|^الوضع / }).evaluate((b: HTMLElement) => b.click());
   }
   const session = sessions.get(page) ?? await page.context().newCDPSession(page);
   sessions.set(page, session);

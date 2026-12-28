@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ApiError, api, type StatementFormat } from '../api';
 import { AlertIcon, Button, DoneIcon } from './ui';
+import { LOCALE, t } from '../i18n';
 
-const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthFormat = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** "2026-12" → "December 2026" */
 const monthName = (month: string) => monthFormat.format(new Date(`${month}-01T00:00:00Z`));
 
@@ -41,7 +42,7 @@ export function Statement() {
     ? <StatementForm onClose={() => setOpen(false)} />
     : (
       <div onKeyDown={ignoreHeldKey}>
-        <Button ref={opener} kind="secondary" onClick={() => setOpen(true)}>Download statement</Button>
+        <Button ref={opener} kind="secondary" onClick={() => setOpen(true)}>{t('Download statement')}</Button>
       </div>
     );
 }
@@ -106,21 +107,21 @@ function StatementForm({ onClose }: { onClose: () => void }) {
       const file = await api.statement(month, format, controller.signal);
       if (controller.signal.aborted) return;
       save(file, `qirsh-statement-${month}.${format}`);
-      setResult({ done: `Downloaded ${monthName(month)} as a ${format.toUpperCase()}.` });
+      setResult({ done: t('Downloaded {monthName} as a {format}.', { monthName: monthName(month), format: format.toUpperCase() }) });
     } catch (error) {
       if (controller.signal.aborted) return;
-      setResult({ error: `Your statement didn't download. ${(error as ApiError).message}` });
+      setResult({ error: t("Your statement didn't download. {message}", { message: (error as ApiError).message }) });
     }
     setPreparing(null);
   }
 
   /** The newest month was the current one when the months loaded. */
-  const label = (m: string) => (m === months?.[0] && !ended ? `${monthName(m)} so far` : monthName(m));
-  const close = <Button kind="quiet" onClick={onClose}>Close</Button>;
+  const label = (m: string) => (m === months?.[0] && !ended ? t('{monthName} so far', { monthName: monthName(m) }) : monthName(m));
+  const close = <Button kind="quiet" onClick={onClose}>{t('Close')}</Button>;
   const downloadButton = (format: StatementFormat) => (
-    <Button kind="secondary" busy={preparing === format} busyLabel={`Preparing ${format.toUpperCase()}`}
+    <Button kind="secondary" busy={preparing === format} busyLabel={t('Preparing {format}', { format: format.toUpperCase() })}
       disabled={preparing !== null && preparing !== format} onClick={() => void prepare(format)}>
-      Download {format.toUpperCase()}
+      {t('Download {format}', { format: format.toUpperCase() })}
     </Button>
   );
 
@@ -128,21 +129,21 @@ function StatementForm({ onClose }: { onClose: () => void }) {
   const ignoreSecondClick = (e: MouseEvent) => { if (e.detail > 1) e.stopPropagation(); };
 
   return (
-    <div className="statement" ref={box} tabIndex={-1} role="group" aria-label="Download statement"
+    <div className="statement" ref={box} tabIndex={-1} role="group" aria-label={t('Download statement')}
       onClickCapture={ignoreSecondClick} onKeyDown={ignoreHeldKey}>
       {problem !== null ? (
         <>
-          <p className="note error" role="alert"><AlertIcon /> Your months didn't load. {problem}</p>
+          <p className="note error" role="alert"><AlertIcon /> {t("Your months didn't load.")} {problem}</p>
           <div className="row">
-            <Button kind="secondary" onClick={() => { setProblem(null); setAttempt(attempt + 1); }}>Try again</Button>
+            <Button kind="secondary" onClick={() => { setProblem(null); setAttempt(attempt + 1); }}>{t('Try again')}</Button>
           </div>
           {close}
         </>
       ) : !months?.length ? (
         <>
           {/* One region for both, so a screen reader hears what loading ended with. */}
-          <div role="status" className={months ? undefined : 'skeleton'} aria-label={months ? undefined : 'Loading your months'}>
-            {months ? <p className="empty">No money has moved yet, so there's no statement.</p>
+          <div role="status" className={months ? undefined : 'skeleton'} aria-label={months ? undefined : t('Loading your months')}>
+            {months ? <p className="empty">{t("No money has moved yet, so there's no statement.")}</p>
               : <><i style={{ width: '4rem' }} /><i /><i className="buttons" /></>}
           </div>
           {months && close}
@@ -150,7 +151,7 @@ function StatementForm({ onClose }: { onClose: () => void }) {
       ) : (
         <>
           <div className="field">
-            <label htmlFor={id}>Month</label>
+            <label htmlFor={id}>{t('Month')}</label>
             <div className="input dropdown">
               <span aria-hidden="true">{label(month)}</span>
               <DownIcon />

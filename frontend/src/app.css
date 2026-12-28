@@ -63,6 +63,12 @@ h2 { font-size: var(--text-l); }
 .below-header { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .below-header > main { width: 100%; max-width: 34rem; padding-top: clamp(var(--s6), 6vh, 5rem); }
 
+/* Emails, passwords and amounts read from the left in both languages, and start at the page's own side. */
+[dir='rtl'] .input input:is([type='email'], [type='password'], [inputmode='decimal'], [autocapitalize='none']) { direction: ltr; text-align: right; }
+.email { unicode-bidi: isolate; }
+/* A drawing isn't text: the numerals on a note stay where they are. */
+svg { direction: ltr; }
+
 /* ---------- after the login ---------- */
 
 /* The navigation stands beside the page, and on a phone or tablet it lies along the bottom of the screen. */
@@ -145,9 +151,9 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 
 /* One color, because it's one measure. The chosen month stands out, and the others stay readable. */
 .spending { max-width: calc(44rem + 2 * var(--edge)); margin-top: var(--s12); }
-.months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: min(var(--s2), 1vw); margin-top: var(--s4); position: relative; }
+.months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin-top: var(--s4); position: relative; }
 /* The names of the months stay as small as those in the navigation, so six fit beside each other on a phone. */
-.months button { display: grid; gap: var(--s1); justify-items: center; min-width: 0; padding: var(--s6) 0 var(--s2); border: 0; background: none; color: var(--ink-2); font: inherit; font-size: min(var(--text-s), 3.4vw); cursor: pointer; }
+.months button { display: grid; gap: var(--s1); justify-items: center; min-width: 0; padding: var(--s6) 0 var(--s2); border: 0; background: none; color: var(--ink-2); font: inherit; font-size: min(var(--text-s), 3.2vw); cursor: pointer; }
 .months button[aria-pressed='true'] { color: var(--ink); font-weight: 660; }
 .months .column { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 8rem; border-bottom: 1px solid var(--control); }
 .months i { display: block; width: min(1.5rem, 60%); border-radius: 4px 4px 0 0; background: var(--control); transform-origin: bottom; transition: height var(--slow) var(--ease), background var(--fast); animation: grow-up var(--slow) var(--ease) both; }
@@ -160,8 +166,8 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 .spending .total { margin-top: var(--s4); }
 .spending .total strong { font-family: var(--font-display); font-size: var(--text-l); font-variant-numeric: tabular-nums; }
 .spending table { width: 100%; margin-top: var(--s4); border-collapse: collapse; table-layout: fixed; }
-.spending tbody th { padding: var(--s2) var(--s4) var(--s2) 0; text-align: start; font-weight: 500; overflow-wrap: anywhere; }
-.spending tbody th i { display: block; height: 0.5rem; min-width: 2px; margin-top: var(--s1); border-radius: 0 4px 4px 0; background: var(--primary); transition: width var(--medium) var(--ease); }
+.spending tbody th { padding-block: var(--s2); padding-inline: 0 var(--s4); text-align: start; font-weight: 500; overflow-wrap: anywhere; }
+.spending tbody th i { display: block; height: 0.5rem; min-width: 2px; margin-top: var(--s1); border-radius: 0; border-start-end-radius: 4px; border-end-end-radius: 4px; background: var(--primary); transition: width var(--medium) var(--ease); }
 .spending tbody td { width: min(40%, 9rem); text-align: end; vertical-align: top; padding-block: var(--s2); font-weight: 660; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .lede { color: var(--ink-2); }
 .titled > .row, .titled > .money-form, .titled > .lede + .banner { margin-top: var(--s6); }
@@ -291,7 +297,8 @@ nav a { position: relative; }
 
 .balance-label { font-family: var(--font); font-size: var(--text-m); font-weight: 600; font-stretch: 100%; }
 .balance {
-  margin: var(--s1) 0 var(--s8) -0.03em;
+  margin-block: var(--s1) var(--s8);
+  margin-inline: -0.03em 0;
   font-family: var(--font-display);
   font-size: var(--text-money);
   font-weight: 800;

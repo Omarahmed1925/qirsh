@@ -2,16 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { ApiError, api, session, type AdminWallet, type WalletChange } from '../api';
 import { shownTime } from './AdminTransfers';
 import { AlertIcon, Button, DoneIcon, Field, breakable } from './ui';
+import { rich, t } from '../i18n';
 
 type Status = AdminWallet['status'];
 
 /** What to call a change, by the status it leads to. */
 const WORDS = {
-  FROZEN: { action: 'Freeze wallet', busy: 'Freezing', done: 'Froze', was: 'Frozen' },
-  ACTIVE: { action: 'Unfreeze wallet', busy: 'Unfreezing', done: 'Unfroze', was: 'Unfrozen' },
+  FROZEN: { action: t('Freeze wallet'), busy: t('Freezing'), done: (email: string) => t("Froze {email}'s wallet.", { email }), was: t('Frozen') },
+  ACTIVE: { action: t('Unfreeze wallet'), busy: t('Unfreezing'), done: (email: string) => t("Unfroze {email}'s wallet.", { email }), was: t('Unfrozen') },
 } as const;
 
-const LOST = "We didn't hear back. Check the wallet before you try again.";
+const LOST = t("We didn't hear back. Check the wallet before you try again.");
 /** Another admin was first. */
 const CHANGED_SINCE = ['ALREADY_FROZEN', 'NOT_FROZEN'];
 const MAX_REASON = 500;
@@ -19,8 +20,8 @@ const MAX_REASON = 500;
 /** What's wrong with a reason, or null. The API checks it again, and also refuses control characters. */
 export function reasonProblem(reason: string): string | null {
   const text = reason.trim();
-  if (!text) return 'Enter a reason.';
-  return [...text].length > MAX_REASON ? `Use at most ${MAX_REASON} characters.` : null;
+  if (!text) return t('Enter a reason.');
+  return [...text].length > MAX_REASON ? t('Use at most {most} characters.', { most: MAX_REASON }) : null;
 }
 
 /** Of two answers about one wallet, the one with the newer history. A late answer never hides a later change. */
@@ -70,7 +71,7 @@ export function AdminWallets({ onDone, onFailed }: {
   function find(e: FormEvent) {
     e.preventDefault();
     const who = typed.trim();
-    setEmailProblem(who ? null : "Enter the owner's email.");
+    setEmailProblem(who ? null : t("Enter the owner's email."));
     if (who) void load(who);
     else input.current?.focus();
   }
@@ -79,26 +80,26 @@ export function AdminWallets({ onDone, onFailed }: {
 
   return (
     <section className="wallets" aria-labelledby="wallets-title">
-      <h2 id="wallets-title" ref={heading} tabIndex={-1}>Wallets</h2>
+      <h2 id="wallets-title" ref={heading} tabIndex={-1}>{t('Wallets')}</h2>
       <form className="find" onSubmit={find} noValidate>
-        <Field label="Owner's email" name="owner" type="email" inputMode="email" autoComplete="off" ref={input} value={typed}
-          hint="Find a wallet to freeze or unfreeze it." error={emailProblem} onValue={(v) => { setTyped(v); setEmailProblem(null); }} />
-        <Button type="submit" kind="secondary">Find wallet</Button>
+        <Field label={t("Owner's email")} name="owner" type="email" inputMode="email" autoComplete="off" ref={input} value={typed}
+          hint={t('Find a wallet to freeze or unfreeze it.')} error={emailProblem} onValue={(v) => { setTyped(v); setEmailProblem(null); }} />
+        <Button type="submit" kind="secondary">{t('Find wallet')}</Button>
       </form>
       {failure && (
         <div className="failed" role="alert">
-          <p className="banner danger"><AlertIcon /> The wallet didn't load. {failure}</p>
+          <p className="banner danger"><AlertIcon /> {t("The wallet didn't load.")} {failure}</p>
           <Button onClick={() => {
             heading.current?.focus(); // this button is about to go
             void load(email);
-          }}>Try again</Button>
+          }}>{t('Try again')}</Button>
         </div>
       )}
       {loading && <Skeleton />}
       {/* Always on the page, because a screen reader reads out only what changes in a region it already knows. */}
       <div role="status">
         {noMatch && <p className="empty">{noMatch}</p>}
-        {wallet && <p className="sr-only">Found the wallet of {wallet.email}</p>}
+        {wallet && <p className="sr-only">{t('Found the wallet of {email}', { email: wallet.email })}</p>}
       </div>
       {wallet && (
         <Wallet key={wallet.id} wallet={wallet} yours={session.person()?.email === wallet.email}
@@ -173,9 +174,9 @@ function Wallet({ wallet: w, yours, onLoaded, onDone, onFailed }: {
   }
 
   async function check() {
-    setBusy('Checking');
+    setBusy(t('Checking'));
     const why = await reload();
-    setRefusal(why && `The wallet didn't load. ${why}`);
+    setRefusal(why && t("The wallet didn't load. {why}", { why }));
     setUnchanged(why === null);
     setBusy(null);
   }
@@ -188,14 +189,14 @@ function Wallet({ wallet: w, yours, onLoaded, onDone, onFailed }: {
       const changed = await (next === 'FROZEN' ? api.freeze : api.unfreeze)(w.id, reason.trim());
       leave();
       onLoaded(changed);
-      onDone(`${words.done} ${w.email}'s wallet.`);
+      onDone(words.done(w.email));
     } catch (error) {
       const { code, message, fields } = error as ApiError;
       const why = code === 'OFFLINE' ? LOST : message;
       if (!card.current) {
         // The admin searched for someone else, or left the page. So only say it: to the person who asked, and not after
         // a new login.
-        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(`${w.email}'s wallet: ${why}`);
+        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(t("{email}'s wallet: {why}", { email: w.email, why }));
         return;
       }
       if (fields.reason) {
@@ -232,30 +233,30 @@ function Wallet({ wallet: w, yours, onLoaded, onDone, onFailed }: {
       <p className="who">{breakable(w.email)}</p>
       <div className="line">
         <p className="state" ref={status} tabIndex={-1}>
-          {w.status === 'FROZEN' ? <FrozenIcon /> : <DoneIcon />} {w.status === 'FROZEN' ? 'Frozen' : 'Active'}
+          {w.status === 'FROZEN' ? <FrozenIcon /> : <DoneIcon />} {w.status === 'FROZEN' ? t('Frozen') : t('Active')}
         </p>
         {!yours && !open && <Button ref={opener} kind="secondary" onClick={() => ask(next)}>{words.action}</Button>}
       </div>
-      {yours && <p className="status">You can't freeze or unfreeze your own wallet. Ask another admin.</p>}
+      {yours && <p className="status">{t("You can't freeze or unfreeze your own wallet. Ask another admin.")}</p>}
       {open && (
         <form className="question" onSubmit={submit} onKeyDown={ignoreHeldKey} noValidate aria-label={words.action}>
-          <Field label="Reason" name="reason" autoComplete="off" ref={input} value={reason} hint="Only admins see this."
+          <Field label={t('Reason')} name="reason" autoComplete="off" ref={input} value={reason} hint={t('Only admins see this.')}
             error={busy ? null : answer ?? (submitted ? reasonProblem(reason) : null)}
             onValue={(v) => { setReason(v); setAnswer(null); }} />
           <div className="row">
-            <Button type="submit" busy={busy !== null} busyLabel={busy ?? undefined}>{mustCheck ? 'Check wallet' : words.action}</Button>
-            <Button kind="secondary" disabled={busy !== null} onClick={() => { focusNext.current = opener; ask(null); }}>Cancel</Button>
+            <Button type="submit" busy={busy !== null} busyLabel={busy ?? undefined}>{mustCheck ? t('Check wallet') : words.action}</Button>
+            <Button kind="secondary" disabled={busy !== null} onClick={() => { focusNext.current = opener; ask(null); }}>{t('Cancel')}</Button>
           </div>
         </form>
       )}
       <div className="refusal" role="alert">{refusal && <p className="note error"><AlertIcon /> {refusal}</p>}</div>
       <div className="refusal" role="status">
-        {open && unchanged && <p className="note">This wallet is {w.status === 'FROZEN' ? 'frozen' : 'active'}. You can try again.</p>}
+        {open && unchanged && <p className="note">{w.status === 'FROZEN' ? t('This wallet is frozen. You can try again.') : t('This wallet is active. You can try again.')}</p>}
       </div>
-      <h3>History</h3>
+      <h3>{t('History')}</h3>
       {w.history.length ? <ul>{w.history.map((c) => <Change key={c.id} change={c} />)}</ul>
-        : <p className="empty">No freezes recorded.</p>}
-      {w.hasOlder && <p className="note">These are the newest {w.history.length}. Older ones aren't shown.</p>}
+        : <p className="empty">{t('No freezes recorded.')}</p>}
+      {w.hasOlder && <p className="note">{t("These are the newest {count}. Older ones aren't shown.", { count: w.history.length })}</p>}
     </div>
   );
 }
@@ -263,7 +264,7 @@ function Wallet({ wallet: w, yours, onLoaded, onDone, onFailed }: {
 const Change = ({ change: c }: { change: WalletChange }) => (
   <li>
     <p className="what">{WORDS[c.status].was}</p>
-    <p className="when"><time dateTime={c.createdAt}>{shownTime(c.createdAt)}</time>, by {breakable(c.admin)}</p>
+    <p className="when">{rich('{time}, by {admin}', { time: <time dateTime={c.createdAt}>{shownTime(c.createdAt)}</time>, admin: breakable(c.admin) })}</p>
     {/* Any admin wrote this, in any language. bdi keeps its direction out of the text around it. */}
     <p className="reason"><bdi>{c.reason}</bdi></p>
   </li>
@@ -277,7 +278,7 @@ const FrozenIcon = () => (
 
 function Skeleton() {
   return (
-    <div className="skeleton" role="status" aria-label="Loading the wallet">
+    <div className="skeleton" role="status" aria-label={t('Loading the wallet')}>
       <i style={{ width: '60%' }} /><i style={{ width: '25%' }} /><i style={{ width: '40%' }} /><i />
     </div>
   );

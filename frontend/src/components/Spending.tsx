@@ -2,9 +2,10 @@ import { useEffect, useId, useState } from 'react';
 import { ApiError, api, type MonthSpending } from '../api';
 import { formatAmount } from '../money';
 import { AlertIcon, Button, breakable } from './ui';
+import { LOCALE, rich, t } from '../i18n';
 
 const named = (options: Intl.DateTimeFormatOptions) => {
-  const format = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' });
+  const format = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: 'UTC' });
   return (month: string) => format.format(new Date(`${month}-01T00:00:00Z`));
 };
 const short = named({ month: 'short' });
@@ -31,9 +32,9 @@ export function Spending({ newest }: {
   if (failure && !months) {
     return (
       <section className="spending" aria-labelledby={title}>
-        <h2 id={title}>Spending</h2>
-        <p className="note error" role="alert"><AlertIcon /> Your spending didn't load. {failure}</p>
-        <Button kind="secondary" onClick={() => setAttempt(attempt + 1)}>Try again</Button>
+        <h2 id={title}>{t('Spending')}</h2>
+        <p className="note error" role="alert"><AlertIcon /> {t("Your spending didn't load.")} {failure}</p>
+        <Button kind="secondary" onClick={() => setAttempt(attempt + 1)}>{t('Try again')}</Button>
       </section>
     );
   }
@@ -42,29 +43,29 @@ export function Spending({ newest }: {
 
   const most = Math.max(...months.map((m) => m.sent));
   const month = months[chosen]!;
-  const rows = [...month.people, ...(month.toOthers > 0 ? [{ email: 'Everyone else', amount: month.toOthers }] : [])];
+  const rows = [...month.people, ...(month.toOthers > 0 ? [{ email: t('Everyone else'), amount: month.toOthers }] : [])];
   const longest = Math.max(...rows.map((r) => r.amount));
   return (
     <section className="spending" aria-labelledby={title}>
-      <h2 id={title}>Spending</h2>
-      <div className="months" role="group" aria-label="Sent each month">
+      <h2 id={title}>{t('Spending')}</h2>
+      <div className="months" role="group" aria-label={t('Sent each month')}>
         {[...months].reverse().map((m, i) => (
           <button key={m.month} type="button" aria-pressed={m === month} onClick={() => setChosen(months.length - 1 - i)}>
             <span className="column" aria-hidden="true"><i style={{ height: share(m.sent, most) }} /></span>
             <span aria-hidden="true">{short(m.month)}</span>
-            <span className="sr-only">{long(m.month)}: sent {formatAmount(m.sent)} EGP</span>
+            <span className="sr-only">{t('{month}: sent {amount} EGP', { month: long(m.month), amount: formatAmount(m.sent) })}</span>
             <span className="tip" aria-hidden="true">{short(m.month)}: {formatAmount(m.sent)}</span>
           </button>
         ))}
       </div>
       <div role="status">
-        <p className="total"><strong>{formatAmount(month.sent)} EGP</strong> sent in {long(month.month)}</p>
-        <p className="note">{formatAmount(month.received)} EGP received from people. Savings jars and reversed payments aren't counted.</p>
+        <p className="total">{rich('{amount} sent in {month}', { amount: <strong>{t('{amount} EGP', { amount: formatAmount(month.sent) })}</strong>, month: long(month.month) })}</p>
+        <p className="note">{t("{amount} EGP received from people. Savings jars and reversed payments aren't counted.", { amount: formatAmount(month.received) })}</p>
       </div>
       {rows.length > 0 && (
         <table>
-          <caption className="sr-only">Who it went to in {long(month.month)}</caption>
-          <thead className="sr-only"><tr><th scope="col">Person</th><th scope="col">EGP</th></tr></thead>
+          <caption className="sr-only">{t('Who it went to in {month}', { month: long(month.month) })}</caption>
+          <thead className="sr-only"><tr><th scope="col">{t('Person')}</th><th scope="col">{t('EGP')}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.email}>

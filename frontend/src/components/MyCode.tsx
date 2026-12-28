@@ -3,6 +3,7 @@ import { encode } from 'uqr';
 import { amountProblem, formatAmount, parseAmount } from '../money';
 import { payLinkTo } from '../payLink';
 import { Button, Field, breakable } from './ui';
+import { t } from '../i18n';
 
 /** A code that someone else's phone reads, to pay this wallet. */
 export function MyCode({ email, onClose }: { email: string; onClose: () => void }) {
@@ -32,22 +33,22 @@ export function MyCode({ email, onClose }: { email: string; onClose: () => void 
 
   return (
     <section className="money-form my-code" aria-labelledby="my-code-title">
-      <h2 id="my-code-title" ref={title} tabIndex={-1}>Your code</h2>
-      <p>Someone who points their phone's camera at it can pay you. They check it first, so nothing moves by itself.</p>
+      <h2 id="my-code-title" ref={title} tabIndex={-1}>{t('Your code')}</h2>
+      <p>{t("Someone who points their phone's camera at it can pay you. They check it first, so nothing moves by itself.")}</p>
       <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" shapeRendering="crispEdges"
-        aria-label={`Code to pay ${email}${amount ? ` ${formatAmount(amount)} EGP` : ''}`}>
+        aria-label={amount ? t('Code to pay {email} {amount} EGP', { email, amount: formatAmount(amount) }) : t('Code to pay {email}', { email })}>
         <path className="paper" d={`M0 0h${size}v${size}h-${size}z`} /><path className="dark" d={path} />
       </svg>
-      <p className="who">{breakable(email)}{amount ? <strong> {formatAmount(amount)} EGP</strong> : ''}</p>
-      <Field label="Amount" name="amount" inputMode="decimal" autoComplete="off" suffix="EGP" value={text} error={problem}
-        hint="Optional. Without it, they choose how much." onValue={(v) => { setText(v); setCopied(null); }} />
+      <p className="who">{breakable(email)}{amount ? <strong> {t('{amount} EGP', { amount: formatAmount(amount) })}</strong> : ''}</p>
+      <Field label={t('Amount')} name="amount" inputMode="decimal" autoComplete="off" suffix={t('EGP')} value={text} error={problem}
+        hint={t('Optional. Without it, they choose how much.')} onValue={(v) => { setText(v); setCopied(null); }} />
       <div className="row">
-        <Button onClick={() => void copy()}>Copy link</Button>
-        <Button kind="secondary" onClick={onClose}>Done</Button>
+        <Button onClick={() => void copy()}>{t('Copy link')}</Button>
+        <Button kind="secondary" onClick={onClose}>{t('Done')}</Button>
       </div>
       <div role="status">
-        {copied === 'yes' && <p>Copied. Send it to the person who should pay you.</p>}
-        {copied === 'failed' && <><p>Your browser didn't copy it. Select it here:</p><p className="plain-link">{link}</p></>}
+        {copied === 'yes' && <p>{t('Copied. Send it to the person who should pay you.')}</p>}
+        {copied === 'failed' && <><p>{t("Your browser didn't copy it. Select it here:")}</p><p className="plain-link">{link}</p></>}
       </div>
     </section>
   );

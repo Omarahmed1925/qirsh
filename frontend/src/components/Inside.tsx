@@ -9,7 +9,8 @@ import { announceHeld } from './HeldPayments';
 import { Home } from './Home';
 import { Jars } from './Jars';
 import { Requests } from './Requests';
-import { Button, ThemeButton, Toast, type ToastMessage } from './ui';
+import { Button, LanguageButton, ThemeButton, Toast, type ToastMessage } from './ui';
+import { t } from '../i18n';
 
 const icon = (path: string) => (
   <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -19,11 +20,11 @@ const icon = (path: string) => (
 
 /** The pages after the login, in the order of the navigation. Each one's address is `#` and its name here. */
 const PAGES = {
-  wallet: { name: 'Wallet', icon: icon('M3 6.5v9h14v-9H3Zm0 0L13 3v3.5M13.5 11h.01') },
-  activity: { name: 'Activity', icon: icon('M4 7h11m-3-3 3 3-3 3M16 13H5m3-3-3 3 3 3') },
-  requests: { name: 'Requests', icon: icon('M3 4h14v10H9l-4 3v-3H3V4Zm7 2.5V11m-2.2-2.2L10 11l2.2-2.2') },
-  jars: { name: 'Jars', icon: icon('M6 2.5h8V6H6zM6 6C4.5 7 4 8 4 9.5V16a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 16V9.5C16 8 15.5 7 14 6M4 11.5h12') },
-  admin: { name: 'Admin', icon: icon('M10 2.5 16.5 5v4.5c0 4-2.7 6.8-6.5 8-3.8-1.2-6.5-4-6.5-8V5L10 2.5Z') },
+  wallet: { name: t('Wallet'), icon: icon('M3 6.5v9h14v-9H3Zm0 0L13 3v3.5M13.5 11h.01') },
+  activity: { name: t('Activity'), icon: icon('M4 7h11m-3-3 3 3-3 3M16 13H5m3-3-3 3 3 3') },
+  requests: { name: t('Requests'), icon: icon('M3 4h14v10H9l-4 3v-3H3V4Zm7 2.5V11m-2.2-2.2L10 11l2.2-2.2') },
+  jars: { name: t('Jars'), icon: icon('M6 2.5h8V6H6zM6 6C4.5 7 4 8 4 9.5V16a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 16V9.5C16 8 15.5 7 14 6M4 11.5h12') },
+  admin: { name: t('Admin'), icon: icon('M10 2.5 16.5 5v4.5c0 4-2.7 6.8-6.5 8-3.8-1.2-6.5-4-6.5-8V5L10 2.5Z') },
 };
 export type PageName = keyof typeof PAGES;
 
@@ -75,18 +76,19 @@ export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast
     <div className="app inside">
       <div className="side">
         <header>
-          <span className="wordmark">Qirsh</span>
-          <nav aria-label="Pages">
+          <span className="wordmark">{t('Qirsh')}</span>
+          <nav aria-label={t('Pages')}>
             {(Object.keys(PAGES) as PageName[]).filter((name) => name !== 'admin' || person.isAdmin).map((name) => (
               <a key={name} href={name === 'wallet' ? '#' : `#${name}`} aria-current={name === page ? 'page' : undefined}>
                 {PAGES[name].icon}<span>{PAGES[name].name}</span>
-                {name === 'requests' && toPay > 0 && <span className="count">{toPay}<span className="sr-only"> to pay</span></span>}
+                {name === 'requests' && toPay > 0 && <span className="count">{toPay}<span className="sr-only"> {t('to pay')}</span></span>}
               </a>
             ))}
           </nav>
           <span className="account">{person.email}</span>
           <ThemeButton />
-          <Button kind="quiet" onClick={onLeave}>Log out</Button>
+          <LanguageButton />
+          <Button kind="quiet" onClick={onLeave}>{t('Log out')}</Button>
         </header>
         {/* The message that passes sticks to this box, so it never covers the header. */}
         <div className="below-header">

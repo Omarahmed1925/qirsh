@@ -3,14 +3,15 @@ import { ApiError, api, session, type AdminHeldPayment } from '../api';
 import { formatAmount } from '../money';
 import { shownTime } from './AdminTransfers';
 import { AlertIcon, Button, breakable } from './ui';
+import { t } from '../i18n';
 
 type Decision = 'release' | 'decline';
 
-const egp = (p: AdminHeldPayment) => `${formatAmount(p.amount)} EGP`;
+const egp = (p: AdminHeldPayment) => t('{amount} EGP', { amount: formatAmount(p.amount) });
 
 export const REASONS: Record<AdminHeldPayment['reasons'][number], string> = {
-  NEW_RECIPIENT: 'Large amount to someone new',
-  DAILY_TOTAL: 'Large total in 24 hours',
+  NEW_RECIPIENT: t('Large amount to someone new'),
+  DAILY_TOTAL: t('Large total in 24 hours'),
 };
 
 type Words = Record<'question' | 'confirm' | 'done', (p: AdminHeldPayment) => string> & Record<'name' | 'busy', string>;
@@ -18,18 +19,18 @@ type Words = Record<'question' | 'confirm' | 'done', (p: AdminHeldPayment) => st
 /** What the admin reads before, while and after deciding. */
 export const DECISIONS: Record<Decision, Words> = {
   release: {
-    name: 'Release',
-    question: (p: AdminHeldPayment) => `Send ${egp(p)} from ${p.from} to ${p.to}?`,
-    confirm: (p: AdminHeldPayment) => `Release ${egp(p)}`,
-    busy: 'Releasing',
-    done: (p: AdminHeldPayment) => `Released. ${egp(p)} went to ${p.to}.`,
+    name: t('Release'),
+    question: (p: AdminHeldPayment) => t('Send {amount} from {from} to {to}?', { amount: egp(p), from: p.from, to: p.to }),
+    confirm: (p: AdminHeldPayment) => t('Release {amount}', { amount: egp(p) }),
+    busy: t('Releasing'),
+    done: (p: AdminHeldPayment) => t('Released. {amount} went to {to}.', { amount: egp(p), to: p.to }),
   },
   decline: {
-    name: 'Decline',
-    question: (p: AdminHeldPayment) => `Decline this payment? ${p.from} will see that it wasn't sent.`,
-    confirm: () => 'Decline payment',
-    busy: 'Declining',
-    done: () => 'Declined. No money moved.',
+    name: t('Decline'),
+    question: (p: AdminHeldPayment) => t("Decline this payment? {from} will see that it wasn't sent.", { from: p.from }),
+    confirm: () => t('Decline payment'),
+    busy: t('Declining'),
+    done: () => t('Declined. No money moved.'),
   },
 };
 
@@ -119,19 +120,19 @@ export function AdminHeldTransfers({ onDone, onFailed }: {
 
   return (
     <section className="held-transfers" aria-labelledby="held-transfers-title">
-      <h2 id="held-transfers-title" ref={heading} tabIndex={-1}>Waiting for a check</h2>
+      <h2 id="held-transfers-title" ref={heading} tabIndex={-1}>{t('Waiting for a check')}</h2>
       {failure && (
         <div className="failed" role="alert">
-          <p className="banner danger"><AlertIcon /> The held payments didn't load. {failure}</p>
+          <p className="banner danger"><AlertIcon /> {t("The held payments didn't load.")} {failure}</p>
           <Button onClick={() => {
             heading.current?.focus(); // this button is about to go
             void reload(items?.length || 1);
-          }}>Try again</Button>
+          }}>{t('Try again')}</Button>
         </div>
       )}
       {(!items || nextOnes) && !failure && <Skeleton />}
       {/* Always on the page, because a screen reader reads out only what changes in a region it already knows. */}
-      <div role="status">{items?.length === 0 && !hasMore && <p className="empty">Nothing is waiting.</p>}</div>
+      <div role="status">{items?.length === 0 && !hasMore && <p className="empty">{t('Nothing is waiting.')}</p>}</div>
       {items && items.length > 0 && (
         <ul ref={list}>
           {items.map((p) => (
@@ -153,9 +154,9 @@ export function AdminHeldTransfers({ onDone, onFailed }: {
       )}
       {items && items.length > 0 && hasMore && (
         <div className="older">
-          {more === 'failed' && <p className="note error"><AlertIcon /> More payments didn't load.</p>}
-          <Button ref={moreButton} kind="secondary" busy={more === 'loading'} busyLabel="Loading" onClick={() => { if (more !== 'loading') void loadMore(); }}>
-            {more === 'failed' ? 'Try again' : 'Show more'}
+          {more === 'failed' && <p className="note error"><AlertIcon /> {t("More payments didn't load.")}</p>}
+          <Button ref={moreButton} kind="secondary" busy={more === 'loading'} busyLabel={t('Loading')} onClick={() => { if (more !== 'loading') void loadMore(); }}>
+            {more === 'failed' ? t('Try again') : t('Show more')}
           </Button>
         </div>
       )}
@@ -212,11 +213,11 @@ function Row({ payment: p, yours, asking, onAsk, onDecided, onTooLate, onFailed 
       return;
     } catch (error) {
       const { code, message } = error as ApiError;
-      const reason = code === 'OFFLINE' ? "We didn't hear back. Try again: it can't be decided twice." : message;
+      const reason = code === 'OFFLINE' ? t("We didn't hear back. Try again: it can't be decided twice.") : message;
       if (!row.current) {
         // The admin left the page, or the list was loaded again without this payment. Only say it: to the person who
         // asked, and not after a new login.
-        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(`${egp(p)} from ${p.from} to ${p.to}: ${reason}`);
+        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(`${t('{amount} from {from} to {to}', { amount: egp(p), from: p.from, to: p.to })}: ${reason}`);
         return;
       }
       if (code === 'ALREADY_DECIDED') {
@@ -236,18 +237,18 @@ function Row({ payment: p, yours, asking, onAsk, onDecided, onTooLate, onFailed 
   return (
     <li ref={row} tabIndex={-1} data-id={p.id}>
       <div className="line">
-        <span className="who">{breakable(`${p.from} to ${p.to}`)}</span>
+        <span className="who">{breakable(t('{from} to {to}', { from: p.from, to: p.to }))}</span>
         <span className="amount">{egp(p)}</span>
       </div>
       {p.reasons.map((reason) => <p key={reason} className="status">{REASONS[reason]}</p>)}
       <div className="line">
         <time className="when" dateTime={p.createdAt}>{shownTime(p.createdAt)}</time>
-        {yours && <p className="status">Yours</p>}
+        {yours && <p className="status">{t('Yours')}</p>}
         {canDecide && !open && (
           <div className="decisions">
             {(['release', 'decline'] as const).map((decision) => (
               <Button key={decision} ref={openers[decision]} kind="quiet" onClick={() => { setRefusal(null); onAsk(decision); }}>
-                {DECISIONS[decision].name}<span className="sr-only"> {egp(p)} from {p.from} to {p.to}</span>
+                {DECISIONS[decision].name}<span className="sr-only"> {t('{amount} from {from} to {to}', { amount: egp(p), from: p.from, to: p.to })}</span>
               </Button>
             ))}
           </div>
@@ -258,7 +259,7 @@ function Row({ payment: p, yours, asking, onAsk, onDecided, onTooLate, onFailed 
           <p id={textId} ref={text} tabIndex={-1}>{breakable(question.question(p))}</p>
           <div className="row">
             <Button busy={running !== null} busyLabel={question.busy} onClick={() => void decide(open)}>{question.confirm(p)}</Button>
-            <Button kind="secondary" disabled={running !== null} onClick={() => { closed.current = open; setRefusal(null); onAsk(null); }}>Cancel</Button>
+            <Button kind="secondary" disabled={running !== null} onClick={() => { closed.current = open; setRefusal(null); onAsk(null); }}>{t('Cancel')}</Button>
           </div>
         </div>
       )}
@@ -269,7 +270,7 @@ function Row({ payment: p, yours, asking, onAsk, onDecided, onTooLate, onFailed 
 
 function Skeleton() {
   return (
-    <div className="skeleton" role="status" aria-label="Loading the held payments">
+    <div className="skeleton" role="status" aria-label={t('Loading the held payments')}>
       <i /><i style={{ width: '60%' }} /><i /><i style={{ width: '60%' }} />
     </div>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { fadeAway } from '../motion';
+import { changeLanguage, isArabic, t } from '../i18n';
 
 export function Button({ kind = 'primary', busy = false, busyLabel, children, ref, ...rest }: {
   kind?: 'primary' | 'secondary' | 'quiet';
@@ -58,8 +59,8 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
           {...(isPassword && { type: shown ? 'text' : 'password', spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off' })} />
         {suffix && <span aria-hidden="true">{suffix}</span>}
         {isPassword && (
-          <button ref={reveal} type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
-            {shown ? 'Hide' : 'Show'}
+          <button ref={reveal} type="button" aria-label={shown ? t('Hide password') : t('Show password')} onClick={() => setShown(!shown)}>
+            {shown ? t('Hide') : t('Show')}
           </button>
         )}
       </div>
@@ -178,7 +179,7 @@ export function Toast({ message, inPage = false, onDone }: {
         <div className="toast" key={message.id}>
           <p>{message.failed ? <AlertIcon /> : <DoneIcon />}<span>{breakable(message.text)}</span></p>
           {/* Pressing the mouse here leaves the focus where it was. */}
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label="Dismiss">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={close} aria-label={t('Dismiss')}>
             <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
           </button>
         </div>
@@ -186,6 +187,11 @@ export function Toast({ message, inPage = false, onDone }: {
     </div>
   );
 }
+
+/** Named in the other language, for whoever can't read this one. */
+export const LanguageButton = () => (
+  <Button kind="quiet" onClick={changeLanguage}><span lang={isArabic ? 'en' : 'ar'}>{isArabic ? 'English' : 'العربية'}</span></Button>
+);
 
 export function ThemeButton() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme);
@@ -196,7 +202,7 @@ export function ThemeButton() {
       localStorage.setItem('theme', next);
       setTheme(next);
     }}>
-      {next === 'dark' ? 'Dark' : 'Light'} theme
+      {next === 'dark' ? t('Dark theme') : t('Light theme')}
     </Button>
   );
 }

@@ -5,17 +5,19 @@ import { formatAmount } from '../money';
 import type { WalletState } from '../useWallet';
 import { QuickForm } from './QuickForm';
 import { AlertIcon, Button, Field, breakable } from './ui';
+import { isArabic, t } from '../i18n';
 
-const paymentOf = (p: PlannedPayment) => `${formatAmount(p.amount)} EGP to ${p.counterparty}`;
-const OFTEN: Record<Repeats, string> = { ONCE: 'Once', WEEKLY: 'Every week', MONTHLY: 'Every month' };
+const paymentOf = (p: PlannedPayment) => t('{amount} EGP to {counterparty}', { amount: formatAmount(p.amount), counterparty: p.counterparty });
+const OFTEN: Record<Repeats, string> = { ONCE: t('Once'), WEEKLY: t('Every week'), MONTHLY: t('Every month') };
 
 /** How often a payment that starts on this day is made. */
 function howOften(repeats: Repeats, day: string): string {
   const date = Number(day.slice(8));
   switch (repeats) {
-    case 'ONCE': return `Paid once, on ${dayName(day)}.`;
-    case 'WEEKLY': return `Paid every ${weekday(day)}, from ${dayName(day)}.`;
-    case 'MONTHLY': return `Paid every month, from ${dayName(day)}.${date > 28 ? ` In a month without a ${date}${date === 31 ? 'st' : 'th'}, on its last day.` : ''}`;
+    case 'ONCE': return t('Paid once, on {dayName}.', { dayName: dayName(day) });
+    case 'WEEKLY': return t('Paid every {weekday}, from {dayName}.', { weekday: weekday(day), dayName: dayName(day) });
+    case 'MONTHLY': return t('Paid every month, from {dayName}.', { dayName: dayName(day) })
+      + (date > 28 ? ` ${t('In a month without a {date}, on its last day.', { date: isArabic ? date : `${date}${date === 31 ? 'st' : 'th'}` })}` : '');
   }
 }
 
@@ -34,26 +36,26 @@ export function PlanForm({ state, onPlanned, onCancel }: {
   const possible = day >= tomorrow && day <= latest;
 
   return (
-    <QuickForm title="Plan a payment" fields={{ email: 'To', amount: 'Amount', note: 'Note' }} people={state.people} submit="Plan" busyLabel="Planning"
-      emailMissing="Enter the email of the person you're paying." errorsAt={{ RECIPIENT_NOT_FOUND: 'email', SAME_WALLET: 'email' }}
+    <QuickForm title={t('Plan a payment')} fields={{ email: t('To'), amount: t('Amount'), note: t('Note') }} people={state.people} submit={t('Plan')} busyLabel={t('Planning')}
+      emailMissing={t("Enter the email of the person you're paying.")} errorsAt={{ RECIPIENT_NOT_FOUND: 'email', SAME_WALLET: 'email' }}
       onCheck={state.load} onCancel={onCancel} onSubmit={async ({ email, amount, note }) => {
         if (!possible) {
-          setProblem(day ? 'Choose a day from tomorrow to a year from now.' : 'Choose a day.');
+          setProblem(day ? t('Choose a day from tomorrow to a year from now.') : t('Choose a day.'));
           field.current?.focus();
           return false;
         }
         const plan = await api.plan(email, amount, note, repeats, day);
         state.setPlanned([...state.planned.filter((p) => p.id !== plan.id), plan].sort((a, b) => a.nextOn.localeCompare(b.nextOn) || a.id - b.id));
-        onPlanned(`Planned ${paymentOf(plan)}`);
+        onPlanned(t('Planned {payment}', { payment: paymentOf(plan) }));
       }}>
       <fieldset className="choice">
-        <legend>How often</legend>
+        <legend>{t('How often')}</legend>
         {(Object.keys(OFTEN) as Repeats[]).map((how) => (
           <label key={how}><input type="radio" name="repeats" checked={repeats === how} onChange={() => setRepeats(how)} /><span>{OFTEN[how]}</span></label>
         ))}
       </fieldset>
-      <Field label={repeats === 'ONCE' ? 'Day' : 'First day'} name="day" type="date" min={tomorrow} max={latest} ref={field} value={day} error={problem}
-        hint={possible ? howOften(repeats, day) : 'From tomorrow to a year from now.'} onValue={(v) => { setDay(v); setProblem(null); }} />
+      <Field label={repeats === 'ONCE' ? t('Day') : t('First day')} name="day" type="date" min={tomorrow} max={latest} ref={field} value={day} error={problem}
+        hint={possible ? howOften(repeats, day) : t('From tomorrow to a year from now.')} onValue={(v) => { setDay(v); setProblem(null); }} />
     </QuickForm>
   );
 }
@@ -73,28 +75,28 @@ export function PlannedPayments({ state, onStopped }: { state: WalletState; onSt
     try {
       await api.stopPlanned(p.id);
       title.current?.focus(); // the button is about to go
-      onStopped(`Stopped. ${paymentOf(p)} won't be sent.`, planned.length === 1);
+      onStopped(t("Stopped. {payment} won't be sent.", { payment: paymentOf(p) }), planned.length === 1);
       state.setPlanned(planned.filter((other) => other.id !== p.id));
     } catch (error) {
       const { code, message } = error as ApiError;
-      setFailed({ id: p.id, why: code === 'OFFLINE' ? "We didn't hear back. Try again." : message });
+      setFailed({ id: p.id, why: code === 'OFFLINE' ? t("We didn't hear back. Try again.") : message });
     }
     setStopping(null);
   }
 
   return (
     <section className="held planned" aria-labelledby="planned-title">
-      <h2 id="planned-title" ref={title} tabIndex={-1}>Planned payments</h2>
+      <h2 id="planned-title" ref={title} tabIndex={-1}>{t('Planned payments')}</h2>
       <ul>
         {planned.map((p) => (
           <li key={p.id}>
-            <span className="who">{breakable(`To ${p.counterparty}`)}</span>
+            <span className="who">{breakable(t('To {counterparty}', { counterparty: p.counterparty }))}</span>
             <span className="amount">{formatAmount(p.amount)}</span>
             {p.note && <span className="message"><bdi>{p.note}</bdi></span>}
-            <span className="status">{p.repeats === 'ONCE' ? dayName(p.nextOn) : `${OFTEN[p.repeats]}, next on ${dayName(p.nextOn)}`}</span>
-            {p.lastMissedOn && <p className="note error"><AlertIcon /> Not sent on {dayName(p.lastMissedOn)}. We emailed you why.</p>}
-            <Button kind="quiet" busy={stopping === p.id} busyLabel="Stopping" onClick={() => void stop(p)}>
-              Stop<span className="sr-only"> {paymentOf(p)}</span>
+            <span className="status">{p.repeats === 'ONCE' ? dayName(p.nextOn) : t('{often}, next on {dayName}', { often: OFTEN[p.repeats], dayName: dayName(p.nextOn) })}</span>
+            {p.lastMissedOn && <p className="note error"><AlertIcon /> {t('Not sent on {day}. We emailed you why.', { day: dayName(p.lastMissedOn) })}</p>}
+            <Button kind="quiet" busy={stopping === p.id} busyLabel={t('Stopping')} onClick={() => void stop(p)}>
+              {t('Stop')}<span className="sr-only"> {paymentOf(p)}</span>
             </Button>
             <div className="refusal" role="alert">
               {failed?.id === p.id && <p className="note error"><AlertIcon /> {failed.why}</p>}

@@ -8,6 +8,12 @@
     <title>Qirsh</title>
     <script>
       // Before first paint, so the page never flashes the wrong theme.
+      // The same for the language, which also decides the side that the page starts from.
+      if ((localStorage.getItem('language') ?? navigator.language).startsWith('ar')) {
+        document.documentElement.lang = 'ar';
+        document.documentElement.dir = 'rtl';
+        document.title = 'قرش';
+      }
       document.documentElement.dataset.theme =
         localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     </script>

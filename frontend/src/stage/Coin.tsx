@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode 
 import { EASE } from '../motion';
 import backArt from './coin-back.svg';
 import frontArt from './coin-front.svg';
+import { t } from '../i18n';
 
 /** Something that happened. Each one plays once. */
 export interface CoinEvent { id: number; type: 'top-up' | 'send' | 'welcome' }
@@ -70,7 +71,7 @@ export function Coin({ event, still }: { event: CoinEvent | null; still: boolean
   }, [event, still]);
 
   return (
-    <button ref={button} type="button" className="coin" aria-label="Turn the coin over" onClick={() => setHalfTurns((n) => n + 1)}>
+    <button ref={button} type="button" className="coin" aria-label={t('Turn the coin over')} onClick={() => setHalfTurns((n) => n + 1)}>
       <OrFlat flat={(
         <span className="flat-coin">
           <span style={{ rotate: `y ${halfTurns * 180}deg` }}><img src={frontArt} alt="" /><img src={backArt} alt="" /></span>

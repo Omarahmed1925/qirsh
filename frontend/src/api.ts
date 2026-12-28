@@ -1,3 +1,5 @@
+import { fromServer, t } from './i18n';
+
 export interface Wallet {
   id: number;
   email: string;
@@ -198,7 +200,7 @@ export const session = {
 /** The server's code for a key that already belongs to a different transfer. Also used for a damaged one. */
 export const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
-const loginChanged = () => new ApiError('LOGIN_CHANGED', 'Your login changed. Try again.');
+const loginChanged = () => new ApiError('LOGIN_CHANGED', t('Your login changed. Try again.'));
 
 /** `file` is for an answer that is a file and not JSON. Its signal cancels the download. */
 async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string,
@@ -217,7 +219,7 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
     // 204 has no body. A body that was cut off is still an error.
     data = await (response.status === 204 ? undefined : file && response.ok ? response.blob() : response.json());
   } catch {
-    throw new ApiError('OFFLINE', "Can't reach Qirsh. Check your connection and try again.");
+    throw new ApiError('OFFLINE', t("Can't reach Qirsh. Check your connection and try again."));
   }
   // Logged out, or logged in as someone else, while this was on its way: the answer isn't for this person.
   if (token !== startedWith) throw loginChanged();
@@ -226,7 +228,8 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
     session.end();
     onLoginEnded();
   }
-  throw new ApiError(data.code ?? 'UNKNOWN', data.detail ?? 'Something went wrong. Try again.', data.fields);
+  throw new ApiError(data.code ?? 'UNKNOWN', data.detail ? fromServer(data.detail) : t('Something went wrong. Try again.'),
+    data.fields && Object.fromEntries(Object.entries(data.fields).map(([name, problem]) => [name, fromServer(problem)])));
 }
 
 const enter = async (action: 'login' | 'verify', body: { password: string; email?: string; token?: string }) => {
@@ -268,8 +271,8 @@ function keyFor(name: string, adding: boolean): string {
     return key;
   } catch {
     throw new ApiError('NOT_SAVED', adding
-      ? "Your browser couldn't save this, so we didn't add the money. Allow Qirsh to store data, then try again."
-      : "Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again.");
+      ? t("Your browser couldn't save this, so we didn't add the money. Allow Qirsh to store data, then try again.")
+      : t("Your browser couldn't save this payment, so we didn't send it. Allow Qirsh to store data, then try again."));
   }
 }
 
@@ -308,7 +311,7 @@ export function hasUnconfirmed(): boolean {
 function cannotRepeat(name: string, key: string): ApiError {
   forgetKey(name, key);
   return new ApiError(KEY_REUSED,
-    "We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again.");
+    t("We couldn't repeat your earlier try, and nothing was moved just now. Check your activity, then try again."));
 }
 
 /**

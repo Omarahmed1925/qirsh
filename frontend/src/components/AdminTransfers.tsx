@@ -3,20 +3,21 @@ import { ApiError, api, session, type AdminTransfer } from '../api';
 import { formatAmount } from '../money';
 import { reasonProblem } from './AdminWallets';
 import { AlertIcon, Button, DoneIcon, Field, breakable } from './ui';
+import { LOCALE, t as tr } from '../i18n';
 
-const egp = (t: AdminTransfer) => `${formatAmount(t.amount)} EGP`;
+const egp = (t: AdminTransfer) => tr('{amount} EGP', { amount: formatAmount(t.amount) });
 
 export const title = (t: AdminTransfer) =>
-  t.jar ? (t.from === null ? `A savings jar to its owner, ${t.to}` : `${t.from} to a savings jar of theirs`) :
-  t.from === null ? `Added money to ${t.to}`
-    : t.to === null ? `Added money, taken back from ${t.from}`
-      : `${t.from} to ${t.to}`;
+  t.jar ? (t.from === null ? tr('A savings jar to its owner, {to}', { to: t.to ?? '' }) : tr('{from} to a savings jar of theirs', { from: t.from })) :
+  t.from === null ? tr('Added money to {to}', { to: t.to ?? '' })
+    : t.to === null ? tr('Added money, taken back from {from}', { from: t.from })
+      : tr('{from} to {to}', { from: t.from, to: t.to ?? '' });
 
 export const question = (t: AdminTransfer) =>
-  t.from === null ? `Take back the ${egp(t)} that ${t.to} added?` : `Move ${egp(t)} from ${t.to} back to ${t.from}?`;
+  t.from === null ? tr('Take back the {amount} that {to} added?', { amount: egp(t), to: t.to ?? '' }) : tr('Move {amount} from {to} back to {from}?', { amount: egp(t), to: t.to ?? '', from: t.from });
 
 export const reversed = (t: AdminTransfer) =>
-  `Reversed. ${egp(t)} ${t.from === null ? `was taken back from ${t.to}` : `went back to ${t.from}`}.`;
+  t.from === null ? tr('Reversed. {amount} was taken back from {to}.', { amount: egp(t), to: t.to ?? '' }) : tr('Reversed. {amount} went back to {from}.', { amount: egp(t), from: t.from });
 
 /** The API refuses it too, and decides. This only keeps the button away. */
 const CAN_BE_REVERSED_FOR = 30 * 24 * 60 * 60 * 1000;
@@ -32,7 +33,7 @@ export function withReversal(list: AdminTransfer[], reversal: AdminTransfer) {
   return [reversal, ...list.map((t) => (isFirst(t) ? { ...t, reversalId: reversal.id } : t))];
 }
 
-const time = new Intl.DateTimeFormat('en-GB', {
+const time = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
 });
 /** "pm" never goes to a line of its own. */
@@ -128,25 +129,25 @@ export function AdminTransfers({ onDone, onFailed }: {
 
   return (
     <section className="transfers" aria-labelledby="transfers-title">
-      <h2 id="transfers-title" ref={heading} tabIndex={-1}>Transfers</h2>
+      <h2 id="transfers-title" ref={heading} tabIndex={-1}>{tr('Transfers')}</h2>
       <form className="find" onSubmit={find} noValidate>
-        <Field label="Email" name="email" type="email" inputMode="email" autoComplete="off" value={typed}
-          hint="Leave it empty to see everyone's." onValue={setTyped} />
-        <Button type="submit" kind="secondary">Find transfers</Button>
+        <Field label={tr('Email')} name="email" type="email" inputMode="email" autoComplete="off" value={typed}
+          hint={tr("Leave it empty to see everyone's.")} onValue={setTyped} />
+        <Button type="submit" kind="secondary">{tr('Find transfers')}</Button>
       </form>
       {failure && (
         <div className="failed" role="alert">
-          <p className="banner danger"><AlertIcon /> The transfers didn't load. {failure}</p>
+          <p className="banner danger"><AlertIcon /> {tr("The transfers didn't load.")} {failure}</p>
           <Button onClick={() => {
             heading.current?.focus(); // this button is about to go
             void load(email, items?.at(-1)?.id);
-          }}>Try again</Button>
+          }}>{tr('Try again')}</Button>
         </div>
       )}
       {!items && !failure && <Skeleton />}
       {/* Always on the page, because a screen reader reads out only what changes in a region it already knows. */}
       <div role="status">
-        {items?.length === 0 && <p className="empty">{email ? 'No transfers for this email.' : 'Nothing has moved yet.'}</p>}
+        {items?.length === 0 && <p className="empty">{email ? tr('No transfers for this email.') : tr('Nothing has moved yet.')}</p>}
       </div>
       {items && items.length > 0 && (
         <ul ref={list}>
@@ -162,9 +163,9 @@ export function AdminTransfers({ onDone, onFailed }: {
       )}
       {items && pages.hasMore && (
         <div className="older">
-          {older === 'failed' && <p className="note error"><AlertIcon /> Older transfers didn't load.</p>}
-          <Button ref={olderButton} kind="secondary" busy={older === 'loading'} busyLabel="Loading" onClick={() => { if (older !== 'loading') void loadOlder(); }}>
-            {older === 'failed' ? 'Try again' : 'Show older'}
+          {older === 'failed' && <p className="note error"><AlertIcon /> {tr("Older transfers didn't load.")}</p>}
+          <Button ref={olderButton} kind="secondary" busy={older === 'loading'} busyLabel={tr('Loading')} onClick={() => { if (older !== 'loading') void loadOlder(); }}>
+            {older === 'failed' ? tr('Try again') : tr('Show older')}
           </Button>
         </div>
       )}
@@ -240,11 +241,11 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
       onReversed(reversal);
     } catch (error) {
       const { code, message, fields } = error as ApiError;
-      const why = code === 'OFFLINE' ? "We didn't hear back. Try again: it can't be reversed twice." : message;
+      const why = code === 'OFFLINE' ? tr("We didn't hear back. Try again: it can't be reversed twice.") : message;
       if (!row.current) {
         // The admin searched for someone else, or left the page. The list isn't ours to change any more, so only say it:
         // to the person who asked, and not after a new login.
-        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(`Transfer #${t.id}: ${why}`);
+        if (session.exists() && code !== 'LOGIN_CHANGED') onFailed(tr('Transfer #{id}: {why}', { id: t.id, why }));
         return;
       }
       if (fields.reason) {
@@ -279,28 +280,28 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
       </div>
       <div className="line">
         <span className="when">#{t.id}, <time dateTime={t.createdAt}>{shownTime(t.createdAt)}</time></span>
-        {t.reversalId !== null && <p className="status" ref={status} tabIndex={-1}><DoneIcon /> Reversed by #{t.reversalId}</p>}
-        {normal && yours && <p className="status">Yours</p>}
-        {normal && !yours && tooOld && <p className="status">Too old to reverse</p>}
+        {t.reversalId !== null && <p className="status" ref={status} tabIndex={-1}><DoneIcon /> {tr('Reversed by #{id}', { id: t.reversalId })}</p>}
+        {normal && yours && <p className="status">{tr('Yours')}</p>}
+        {normal && !yours && tooOld && <p className="status">{tr('Too old to reverse')}</p>}
         {canReverse && !open && (
           <Button ref={opener} kind="quiet" onClick={() => ask(true)}>
-            Reverse<span className="sr-only"> #{t.id}</span>
+            {tr('Reverse')}<span className="sr-only"> #{t.id}</span>
           </Button>
         )}
       </div>
-      {t.reversesTransferId !== null && <p className="status">Reversal of #{t.reversesTransferId}, by {t.admin}</p>}
+      {t.reversesTransferId !== null && <p className="status">{tr('Reversal of #{id}, by {admin}', { id: t.reversesTransferId, admin: t.admin ?? '' })}</p>}
       {t.reason !== null && <p className="reason"><bdi>{t.reason}</bdi></p>}
       {open && (
         <form className="question" role="group" aria-labelledby={textId} onSubmit={submit} noValidate
           onKeyDown={ignoreHeldKey} onClickCapture={ignoreDoubleClick}>
           <p id={textId}>{breakable(question(t))}</p>
-          <Field label="Reason" name="reason" autoComplete="off" ref={input} value={reason}
-            hint={breakable(`${t.to} gets this in an email.`)}
+          <Field label={tr('Reason')} name="reason" autoComplete="off" ref={input} value={reason}
+            hint={breakable(tr('{to} gets this in an email.', { to: t.to ?? '' }))}
             error={busy ? null : answer ?? (submitted ? reasonProblem(reason) : null)}
             onValue={(v) => { setReason(v); setAnswer(null); }} />
           <div className="row">
-            <Button type="submit" busy={busy} busyLabel="Reversing">Reverse {egp(t)}</Button>
-            <Button kind="secondary" disabled={busy} onClick={() => { focusLeft.current = true; ask(false); }}>Cancel</Button>
+            <Button type="submit" busy={busy} busyLabel={tr('Reversing')}>{tr('Reverse {amount}', { amount: egp(t) })}</Button>
+            <Button kind="secondary" disabled={busy} onClick={() => { focusLeft.current = true; ask(false); }}>{tr('Cancel')}</Button>
           </div>
         </form>
       )}
@@ -311,7 +312,7 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
 
 function Skeleton() {
   return (
-    <div className="skeleton" role="status" aria-label="Loading the transfers">
+    <div className="skeleton" role="status" aria-label={tr('Loading the transfers')}>
       <i /><i style={{ width: '60%' }} /><i /><i style={{ width: '60%' }} /><i /><i style={{ width: '60%' }} />
     </div>
   );

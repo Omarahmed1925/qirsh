@@ -4,11 +4,12 @@ import { announce } from './components/Activity';
 import { Auth } from './components/Auth';
 import { Inside, pageOf } from './components/Inside';
 import { LinkPage, type Entry } from './components/LinkPage';
-import { ThemeButton, Toast, type ToastMessage } from './components/ui';
+import { LanguageButton, ThemeButton, Toast, type ToastMessage } from './components/ui';
 import { useGlide, useReducedMotion } from './motion';
 import { formatAmount } from './money';
 import { readPayLink } from './payLink';
 import { Coin, type CoinEvent } from './stage/Coin';
+import { t } from './i18n';
 
 let eventId = 0;
 const nextId = () => ++eventId;
@@ -51,7 +52,7 @@ export function App() {
     setHash('');
   }, []);
 
-  useEffect(() => session.onEnded(() => leave('Your login ended. Log in again to continue.')), [leave]);
+  useEffect(() => session.onEnded(() => leave(t('Your login ended. Log in again to continue.'))), [leave]);
 
   // A link pasted into a tab that already shows Qirsh doesn't load the page again.
   useEffect(() => {
@@ -101,7 +102,8 @@ export function App() {
       </div>
       <div className="side">
         <header>
-          <span className="wordmark">Qirsh</span>
+          <span className="wordmark">{t('Qirsh')}</span>
+          <LanguageButton />
           <ThemeButton />
         </header>
         {/* The message that passes sticks to this box, so it never covers the header. */}
@@ -114,7 +116,7 @@ export function App() {
                     setEntry(to);
                     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('main input')?.focus());
                   }} />
-                : <Auth start={entry} notice={notice ?? (payLink && `Log in to pay ${payLink.email}${payLink.amount ? ` ${formatAmount(payLink.amount)} EGP` : ''}.`)} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
+                : <Auth start={entry} notice={notice ?? (payLink && (payLink.amount ? t('Log in to pay {email} {amount} EGP.', { email: payLink.email, amount: formatAmount(payLink.amount) }) : t('Log in to pay {email}.', { email: payLink.email })))} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
           </main>
           <Toast message={toast} onDone={closeToast} />
         </div>

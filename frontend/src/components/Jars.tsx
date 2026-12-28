@@ -6,6 +6,7 @@ import type { WalletState } from '../useWallet';
 import { Cash, JarPicture } from './Cash';
 import { QuickForm } from './QuickForm';
 import { AlertIcon, Button, Heading } from './ui';
+import { t } from '../i18n';
 
 type Doing = 'in' | 'out' | 'close';
 
@@ -33,33 +34,33 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
 
   return (
     <div className="titled jars" ref={page}>
-      <Heading>Savings jars</Heading>
+      <Heading>{t('Savings jars')}</Heading>
       <p className="lede">
-        {jars.length === 0 ? 'Put money aside for something. It leaves your balance, and you can take it back at any time.'
-          : `You put ${formatAmount(total)} EGP aside. It isn't part of your balance.`}
+        {jars.length === 0 ? t('Put money aside for something. It leaves your balance, and you can take it back at any time.')
+          : t("You put {amount} EGP aside. It isn't part of your balance.", { amount: formatAmount(total) })}
       </p>
       {message}
       {failure && (
         <div className="failed">
-          <p className="banner danger" role="alert"><AlertIcon /> {wallet ? 'This may be out of date.' : "Your jars didn't load."} {failure}</p>
-          <Button kind="secondary" onClick={() => void state.load()}>Try again</Button>
+          <p className="banner danger" role="alert"><AlertIcon /> {wallet ? t('This may be out of date.') : t("Your jars didn't load.")} {failure}</p>
+          <Button kind="secondary" onClick={() => void state.load()}>{t('Try again')}</Button>
         </div>
       )}
-      {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so no money can go in or out.</p>}
-      {!wallet && !failure && <div className="skeleton" role="status" aria-label="Loading your jars"><i className="tall" /><i className="tall" /></div>}
+      {frozen && <p className="banner"><AlertIcon /> {t('Your wallet is frozen, so no money can go in or out.')}</p>}
+      {!wallet && !failure && <div className="skeleton" role="status" aria-label={t('Loading your jars')}><i className="tall" /><i className="tall" /></div>}
       {wallet && (starting ? (
-        <QuickForm title="Start a jar" fields={{ name: 'Name' }} submit="Start jar" busyLabel="Starting"
+        <QuickForm title={t('Start a jar')} fields={{ name: t('Name') }} submit={t('Start jar')} busyLabel={t('Starting')}
           errorsAt={{ JAR_EXISTS: 'name' }} onCheck={state.load} onCancel={() => close('start')}
           onSubmit={async ({ name }) => {
             const jar = await api.createJar(name);
             state.setJars([...jars, jar]);
             back.current = `in-${jar.id}`; // the next thing to do
             setStarting(false);
-            say(`Started ${jar.name}`);
+            say(t('Started {name}', { name: jar.name }));
           }} />
       ) : (
         <div className="row" data-opener="start">
-          <Button kind={jars.length ? 'secondary' : 'primary'} disabled={frozen} onClick={() => { setDoing(null); setStarting(true); }}>Start a jar</Button>
+          <Button kind={jars.length ? 'secondary' : 'primary'} disabled={frozen} onClick={() => { setDoing(null); setStarting(true); }}>{t('Start a jar')}</Button>
         </div>
       ))}
       {jars.length > 0 && (
@@ -69,9 +70,9 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
               <JarPicture amount={jar.balance} />
               <div className="jar-money">
                 <h2><bdi>{jar.name}</bdi></h2>
-                <p className="jar-amount">{formatAmount(jar.balance)} <small>EGP</small></p>
+                <p className="jar-amount">{formatAmount(jar.balance)} <small>{t('EGP')}</small></p>
                 <Cash amount={jar.balance} />
-                {jar.balance === 0 && <p className="note">Empty for now.</p>}
+                {jar.balance === 0 && <p className="note">{t('Empty for now.')}</p>}
               </div>
               <div className="jar-actions">
                 {doing?.id === jar.id
@@ -79,12 +80,12 @@ export function Jars({ state, message, say }: { state: WalletState; message: Rea
                       onDone={(text, gone) => { close(gone ? 'start' : `${doing.what}-${jar.id}`); say(text); }} />
                   : (
                     <div className="row">
-                      {([['in', 'Put money in'], ['out', 'Take money out'], ['close', 'Close jar']] as const)
+                      {([['in', t('Put money in')], ['out', t('Take money out')], ['close', t('Close jar')]] as const)
                         .filter(([what]) => what !== 'out' || jar.balance > 0).map(([what, name]) => (
                           <span key={what} data-opener={`${what}-${jar.id}`}>
                             <Button kind={what === 'close' ? 'quiet' : 'secondary'} disabled={frozen}
                               onClick={() => { setStarting(false); setDoing({ id: jar.id, what }); }}>
-                              {name}<span className="sr-only"> {what === 'in' ? 'to ' : what === 'out' ? 'of ' : ''}{jar.name}</span>
+                              {name}<span className="sr-only"> {what === 'in' ? t('to {name}', { name: jar.name }) : what === 'out' ? t('of {name}', { name: jar.name }) : jar.name}</span>
                             </Button>
                           </span>
                         ))}
@@ -110,17 +111,17 @@ function JarForm({ jar, what, state, onDone, onCancel }: {
   if (what === 'close') return <CloseJar jar={jar} state={state} onDone={(text) => onDone(text, true)} onCancel={onCancel} />;
   const putting = what === 'in';
   const most = putting ? balance : jar.balance;
-  const have = `${putting ? 'You have' : 'This jar has'} ${formatAmount(most)} EGP.`;
+  const have = putting ? t('You have {amount} EGP.', { amount: formatAmount(most) }) : t('This jar has {amount} EGP.', { amount: formatAmount(most) });
   return (
-    <QuickForm title={putting ? 'Put money in' : 'Take money out'} fields={{ amount: 'Amount' }} most={{ amount: most, problem: `${have} Enter that or less.` }}
-      submit={putting ? 'Put in' : 'Take out'} busyLabel="Moving"
-      hint={(amount) => (amount === null ? have : `The jar will have ${formatAmount(jar.balance + (putting ? amount : -amount))} EGP.`)}
+    <QuickForm title={putting ? t('Put money in') : t('Take money out')} fields={{ amount: t('Amount') }} most={{ amount: most, problem: t('{have} Enter that or less.', { have }) }}
+      submit={putting ? t('Put in') : t('Take out')} busyLabel={t('Moving')}
+      hint={(amount) => (amount === null ? have : t('The jar will have {amount} EGP.', { amount: formatAmount(jar.balance + (putting ? amount : -amount)) }))}
       errorsAt={{ INSUFFICIENT_BALANCE: 'amount', NOT_ENOUGH_IN_JAR: 'amount' }} onCheck={state.load} onCancel={onCancel}
       onSubmit={async ({ amount }) => {
         const answer = await (putting ? api.putIn(jar.id, amount) : api.takeOut(jar.id, amount));
         state.setJars(answer.jars);
         void state.load();
-        onDone(putting ? `Put ${formatAmount(amount)} EGP in ${jar.name}` : `Took ${formatAmount(amount)} EGP out of ${jar.name}`, false);
+        onDone(putting ? t('Put {amount} EGP in {name}', { amount: formatAmount(amount), name: jar.name }) : t('Took {amount} EGP out of {name}', { amount: formatAmount(amount), name: jar.name }), false);
       }} />
   );
 }
@@ -139,10 +140,10 @@ function CloseJar({ jar, state, onDone, onCancel }: { jar: Jar; state: WalletSta
       await api.closeJar(jar.id);
       state.setJars(state.jars.filter((j) => j.id !== jar.id));
       void state.load();
-      onDone(jar.balance > 0 ? `Closed ${jar.name}. ${formatAmount(jar.balance)} EGP is back in your balance.` : `Closed ${jar.name}`);
+      onDone(jar.balance > 0 ? t('Closed {name}. {amount} EGP is back in your balance.', { name: jar.name, amount: formatAmount(jar.balance) }) : t('Closed {name}', { name: jar.name }));
     } catch (error) {
       const { code, message } = error as ApiError;
-      setFailed(code === 'OFFLINE' ? "We didn't hear back. Try again." : message);
+      setFailed(code === 'OFFLINE' ? t("We didn't hear back. Try again.") : message);
       setBusy(false);
     }
   }
@@ -150,11 +151,11 @@ function CloseJar({ jar, state, onDone, onCancel }: { jar: Jar; state: WalletSta
   return (
     <div className="question" onKeyDown={ignoreHeldKey}>
       <p ref={question} tabIndex={-1}>
-        Close this jar?{jar.balance > 0 && ` ${formatAmount(jar.balance)} EGP goes back to your balance.`}
+        {t('Close this jar?')}{jar.balance > 0 && ` ${t('{amount} EGP goes back to your balance.', { amount: formatAmount(jar.balance) })}`}
       </p>
       <div className="row">
-        <Button busy={busy} busyLabel="Closing" onClick={() => void close()}>Close jar</Button>
-        <Button kind="secondary" disabled={busy} onClick={onCancel}>Keep it</Button>
+        <Button busy={busy} busyLabel={t('Closing')} onClick={() => void close()}>{t('Close jar')}</Button>
+        <Button kind="secondary" disabled={busy} onClick={onCancel}>{t('Keep it')}</Button>
       </div>
       <div className="refusal" role="alert">{failed && <p className="note error"><AlertIcon /> {failed}</p>}</div>
     </div>

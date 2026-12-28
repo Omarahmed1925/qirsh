@@ -3,6 +3,7 @@ import { AdminHeldTransfers } from './AdminHeldTransfers';
 import { AdminTransfers } from './AdminTransfers';
 import { AdminWallets } from './AdminWallets';
 import { Heading } from './ui';
+import { t } from '../i18n';
 
 /** The admin page. Each feature adds one section here and brings its own component. */
 export function Admin({ message, onDone, onFailed }: {
@@ -15,7 +16,7 @@ export function Admin({ message, onDone, onFailed }: {
 }) {
   return (
     <div className="titled admin">
-      <Heading>Admin</Heading>
+      <Heading>{t('Admin')}</Heading>
       {message}
       <AdminHeldTransfers onDone={onDone} onFailed={onFailed} />
       <AdminWallets onDone={onDone} onFailed={onFailed} />

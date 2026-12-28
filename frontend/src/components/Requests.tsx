@@ -7,16 +7,17 @@ import { shownTime } from './AdminTransfers';
 import { QuickForm } from './QuickForm';
 import { SplitForm } from './SplitForm';
 import { AlertIcon, Button, Heading, breakable } from './ui';
+import { t } from '../i18n';
 
-const egp = (r: MoneyRequest) => `${formatAmount(r.amount)} EGP`;
+const egp = (r: MoneyRequest) => t('{amount} EGP', { amount: formatAmount(r.amount) });
 
 export const requestState = (r: MoneyRequest, toPay: boolean) => ({
-  PENDING: toPay ? 'Waiting for you' : 'Waiting for them',
-  CHECKING: 'Paid, waiting for a check',
-  PAID: 'Paid',
-  DECLINED: toPay ? 'You declined' : 'They declined',
-  CANCELLED: toPay ? 'They took it back' : 'You took it back',
-  EXPIRED: 'Ended after 30 days',
+  PENDING: toPay ? t('Waiting for you') : t('Waiting for them'),
+  CHECKING: t('Paid, waiting for a check'),
+  PAID: t('Paid'),
+  DECLINED: toPay ? t('You declined') : t('They declined'),
+  CANCELLED: toPay ? t('They took it back') : t('You took it back'),
+  EXPIRED: t('Ended after 30 days'),
 })[r.status];
 
 type Action = 'pay' | 'decline' | 'cancel';
@@ -47,39 +48,40 @@ export function Requests({ you, state, message, say, onOutcome }: {
 
   return (
     <div className="titled requests">
-      <Heading>Requests</Heading>
-      <p className="lede">Ask someone for money. They get an email, and nothing moves until they pay.</p>
+      <Heading>{t('Requests')}</Heading>
+      <p className="lede">{t('Ask someone for money. They get an email, and nothing moves until they pay.')}</p>
       {message}
       {failure && (
         <div className="failed">
-          <p className="banner danger" role="alert"><AlertIcon /> {wallet ? 'This may be out of date.' : "Your requests didn't load."} {failure}</p>
-          <Button kind="secondary" onClick={() => void state.load()}>Try again</Button>
+          <p className="banner danger" role="alert"><AlertIcon /> {wallet ? t('This may be out of date.') : t("Your requests didn't load.")} {failure}</p>
+          <Button kind="secondary" onClick={() => void state.load()}>{t('Try again')}</Button>
         </div>
       )}
-      {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so you can't ask or pay.</p>}
-      {!wallet && !failure && <div className="skeleton" role="status" aria-label="Loading your requests"><i /><i /><i /></div>}
+      {frozen && <p className="banner"><AlertIcon /> {t("Your wallet is frozen, so you can't ask or pay.")}</p>}
+      {!wallet && !failure && <div className="skeleton" role="status" aria-label={t('Loading your requests')}><i /><i /><i /></div>}
       {wallet && (asking === 'split' ? (
         <SplitForm you={you} people={people} onCheck={state.load} onCancel={() => setAsking(null)} onSplit={(asked, share) => {
           addAsked(asked);
           setAsking(null);
-          say(`Asked ${asked.length === 1 ? asked[0]!.counterparty : `${asked.length} people`} for ${formatAmount(share)} EGP${asked.length === 1 ? '' : ' each'}`);
+          say(asked.length === 1 ? t('Asked {counterparty} for {amount}', { counterparty: asked[0]!.counterparty, amount: egp(asked[0]!) })
+            : t('Asked {count} people for {amount} EGP each', { count: asked.length, amount: formatAmount(share) }));
         }} />
       ) : asking ? (
-        <QuickForm title="Ask for money" fields={{ email: 'From', amount: 'Amount', note: 'Note' }} people={people} submit="Ask for" busyLabel="Asking"
+        <QuickForm title={t('Ask for money')} fields={{ email: t('From'), amount: t('Amount'), note: t('Note') }} people={people} submit={t('Ask for')} busyLabel={t('Asking')}
           errorsAt={{ RECIPIENT_NOT_FOUND: 'email', SAME_WALLET: 'email', TOO_MANY_OPEN: 'email' }} onCheck={state.load} onCancel={() => setAsking(null)}
           onSubmit={async ({ email, amount, note }) => {
             const request = await api.ask(email, amount, note);
             addAsked([request]);
             setAsking(null);
-            say(`Asked ${request.counterparty} for ${egp(request)}`);
+            say(t('Asked {counterparty} for {amount}', { counterparty: request.counterparty, amount: egp(request) }));
           }} />
       ) : (
         <div className="row" ref={opener}>
-          <Button kind={requests.toPay.some((r) => r.status === 'PENDING') ? 'secondary' : 'primary'} disabled={frozen} onClick={() => setAsking('one')}>Ask for money</Button>
-          <Button kind="secondary" disabled={frozen} onClick={() => setAsking('split')}>Split a bill</Button>
+          <Button kind={requests.toPay.some((r) => r.status === 'PENDING') ? 'secondary' : 'primary'} disabled={frozen} onClick={() => setAsking('one')}>{t('Ask for money')}</Button>
+          <Button kind="secondary" disabled={frozen} onClick={() => setAsking('split')}>{t('Split a bill')}</Button>
         </div>
       ))}
-      {wallet && ([['To pay', true, requests.toPay, 'Nobody asks you for money.'], ['You asked for', false, requests.asked, "You haven't asked for any."]] as const)
+      {wallet && ([[t('To pay'), true, requests.toPay, t('Nobody asks you for money.')], [t('You asked for'), false, requests.asked, t("You haven't asked for any.")]] as const)
         .map(([title, toPay, list, none]) => (
           <section key={title} className="held" aria-label={title}>
             <h2 tabIndex={-1}>{title}</h2>
@@ -95,9 +97,9 @@ export function Requests({ you, state, message, say, onOutcome }: {
 }
 
 const WORDS: Record<Action, { name: string; busy: string; keep: string; question: (r: MoneyRequest) => string }> = {
-  pay: { name: 'Pay', busy: 'Paying', keep: 'Not now', question: (r) => `Send ${egp(r)} to ${r.counterparty}? Only pay people you know.` },
-  decline: { name: 'Decline', busy: 'Declining', keep: 'Keep it', question: (r) => `Decline this request? ${r.counterparty} will see it.` },
-  cancel: { name: 'Take back', busy: 'Taking it back', keep: 'Keep it', question: (r) => `Take back this request to ${r.counterparty}?` },
+  pay: { name: t('Pay'), busy: t('Paying'), keep: t('Not now'), question: (r) => t('Send {amount} to {counterparty}? Only pay people you know.', { amount: egp(r), counterparty: r.counterparty }) },
+  decline: { name: t('Decline'), busy: t('Declining'), keep: t('Keep it'), question: (r) => t('Decline this request? {counterparty} will see it.', { counterparty: r.counterparty }) },
+  cancel: { name: t('Take back'), busy: t('Taking it back'), keep: t('Keep it'), question: (r) => t('Take back this request to {counterparty}?', { counterparty: r.counterparty }) },
 };
 
 function Row({ request: r, toPay, frozen, state, say, onOutcome }: {
@@ -132,12 +134,12 @@ function Row({ request: r, toPay, frozen, state, say, onOutcome }: {
         onOutcome(outcome);
       } else {
         state.setRequest(await (action === 'decline' ? api.declineRequest(r.id) : api.cancelRequest(r.id)));
-        say(action === 'decline' ? `Declined. Nothing was sent to ${r.counterparty}.` : 'Taken back');
+        say(action === 'decline' ? t('Declined. Nothing was sent to {counterparty}.', { counterparty: r.counterparty }) : t('Taken back'));
       }
       setAsking(null);
     } catch (error) {
       const { code, message } = error as ApiError;
-      setFailed(code === 'OFFLINE' ? `We didn't hear back. Try again${action === 'pay' ? ": it can't be paid twice" : ''}.` : message);
+      setFailed(code === 'OFFLINE' ? action === 'pay' ? t("We didn't hear back. Try again: it can't be paid twice.") : t("We didn't hear back. Try again.") : message);
       if (code === 'REQUEST_ENDED' || code === 'BEING_CHECKED' || code === 'WALLET_FROZEN') void state.load();
     }
     setBusy(false);
@@ -156,7 +158,7 @@ function Row({ request: r, toPay, frozen, state, say, onOutcome }: {
           <p ref={question} tabIndex={-1}>{breakable(WORDS[asking].question(r))}</p>
           <div className="row">
             <Button busy={busy} busyLabel={WORDS[asking].busy} onClick={() => void act(asking)}>
-              {asking === 'pay' ? `Pay ${egp(r)}` : `${WORDS[asking].name}${asking === 'decline' ? ' request' : ''}`}
+              {asking === 'pay' ? t('Pay {amount}', { amount: egp(r) }) : asking === 'decline' ? t('Decline request') : WORDS[asking].name}
             </Button>
             <Button kind="secondary" disabled={busy} onClick={() => { setFailed(null); setAsking(null); }}>{WORDS[asking].keep}</Button>
           </div>
