@@ -182,6 +182,9 @@ main > .banner, main > [role='status'] > .banner { margin-bottom: var(--s6); }
 .day .amount.in { color: var(--money-in); }
 .day time, .held :is(.status, time) { flex-basis: 100%; font-size: var(--text-s); color: var(--ink-2); }
 .held .status { color: var(--ink); font-weight: 560; }
+/* Lined up with the text above it. */
+.held li > .button { margin-inline-start: calc(-1 * var(--s3)); }
+.held .refusal { flex-basis: 100%; }
 .held .note { margin-top: var(--s3); }
 .older { display: grid; justify-items: start; gap: var(--s2); margin-top: var(--s6); }
 

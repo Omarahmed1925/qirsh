@@ -38,7 +38,7 @@ function Balance({ piasters }: { piasters: number }) {
   );
 }
 
-export function Home({ entered, message, onMoved, onHeld }: {
+export function Home({ entered, message, onMoved, onHeld, onCancelled, onTooLate }: {
   /** The person just logged in or opened the wallet, and didn't reload the page. */
   entered: boolean;
   /** Sits above the buttons and the form, so it's seen and covers neither. */
@@ -47,6 +47,9 @@ export function Home({ entered, message, onMoved, onHeld }: {
   onMoved: (transfer: Transfer, alreadyKnown: boolean, balance: number) => void;
   /** The payment waits for a check, or was declined. No money moved. */
   onHeld: (payment: HeldPayment) => void;
+  /** A held payment was cancelled, or had ended before it could be. */
+  onCancelled: (message: string) => void;
+  onTooLate: (message: string) => void;
 }) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
@@ -176,7 +179,14 @@ export function Home({ entered, message, onMoved, onHeld }: {
           <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
         </div>
       )}
-      <HeldPayments list={held} />
+      <HeldPayments list={held}
+        onCancelled={(payment, text) => {
+          const left = held.items.filter((p) => p.id !== payment.id);
+          if (left.length === 0) title.current?.focus(); // the whole list is about to go
+          setHeld({ ...held, items: left });
+          onCancelled(text);
+        }}
+        onTooLate={(text) => { onTooLate(text); void load(); }} />
       <section className="activity" aria-labelledby="activity-title">
         <div className="activity-head">
           <h2 id="activity-title">Activity</h2>

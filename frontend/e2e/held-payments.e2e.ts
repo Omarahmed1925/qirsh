@@ -35,6 +35,32 @@ function countDecisions(page: Page): string[] {
 test.beforeEach(() => sql('delete from held_transfers'));
 test.afterEach(() => sql('delete from held_transfers'));
 
+test('the sender cancels a held payment', async ({ page, alice, bob }) => {
+  await addMoney(alice, 9000);
+  await openWallet(page, alice);
+  await pay(page, 6000, bob);
+  await expect(page.locator('.held .status')).toHaveText('Waiting for a check');
+  const cancel = page.getByRole('button', { name: `Cancel payment of 6,000.00 EGP to ${bob.email}` });
+  await page.route(/\/cancel$/, (route) => route.abort());
+  await cancel.click();
+  await says(page, "We didn't hear back. Try again.");
+  await page.unroute(/\/cancel$/);
+  await cancel.click();
+  await says(page, `Cancelled. 6,000.00 EGP to ${bob.email} won't be sent.`);
+  await expect(page.locator('.held')).toHaveCount(0);
+  await expect(page.locator('h1')).toBeFocused();
+  await showsBalance(page, '9,000.00');
+
+  await pay(page, 6000, bob);
+  await expect(page.locator('.held .status')).toHaveText('Waiting for a check');
+  await sql(`update held_transfers set status = 'EXPIRED', decided_at = now() where amount = 600000 and status = 'HELD'
+    and from_wallet_id = (select w.id from wallets w join users u on u.id = w.user_id where u.email = '${alice.email}')`);
+  await cancel.click();
+  await says(page, 'This payment had already ended. No money moved.');
+  await says(page, 'Not sent: nobody checked it within 7 days');
+  await expect(cancel).toHaveCount(0);
+});
+
 test('one payment is released and one declined, and everyone sees what they should', async ({ page, otherContext, admin, alice, bob }) => {
   await addMoney(alice, 20_000);
   await openWallet(page, alice);

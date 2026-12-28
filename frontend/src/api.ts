@@ -22,10 +22,10 @@ export interface TransferPage {
   hasMore: boolean;
 }
 
-/** A payment that an admin has to check first, or that was declined. No money has moved. Its id isn't a transfer's id. */
+/** A payment that an admin has to check first, or that ended without being sent. No money has moved. Its id isn't a transfer's id. */
 export interface HeldPayment {
   id: number;
-  status: 'HELD' | 'DECLINED';
+  status: 'HELD' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
   counterparty: string;
   amount: number;
   createdAt: string;
@@ -37,7 +37,7 @@ export interface HeldPaymentList {
   hasMore: boolean;
 }
 
-/** Whether sending ended with a payment that is held or declined, and not with a transfer. */
+/** Whether sending ended with a payment that is held or ended, and not with a transfer. */
 export const isHeld = (payment: Transfer | HeldPayment): payment is HeldPayment => !('kind' in payment);
 
 /** A transfer as an admin sees it. `from` is null when someone added money, and `to` when that was taken back. */
@@ -295,8 +295,10 @@ export const api = {
   login: (email: string, password: string) => enter('login', { email, password }),
   wallet: () => request<Wallet>('GET', '/wallets/me'),
   transfers: (page = 0) => request<TransferPage>('GET', `/transfers?page=${page}&size=12`),
-  /** Your payments that wait for a check, and those declined in the last 7 days. Newest first. */
+  /** Your payments that wait for a check, and those declined or expired in the last 7 days. Newest first. */
   heldPayments: () => request<HeldPaymentList>('GET', '/transfers/held'),
+  /** Needs no key: cancelling twice is the same as once. */
+  cancelHeld: (heldId: number) => request<HeldPayment>('POST', `/transfers/held/${heldId}/cancel`),
   /** The months that have a statement, newest first, such as "2026-12". The first one is the current month. */
   statementMonths: () => request<{ months: string[] }>('GET', '/statements').then(({ months }) => months),
   statement: (month: string, format: StatementFormat, signal: AbortSignal) =>

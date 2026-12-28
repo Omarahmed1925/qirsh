@@ -34,13 +34,13 @@ public class HeldTransferService {
 
     /** How far back the rules look, and how long someone is new after the first payment to them. */
     private static final Duration WINDOW = Duration.ofHours(24);
-    private static final Duration DECLINED_SHOWS_FOR = Duration.ofDays(7);
+    private static final Duration ENDED_SHOWS_FOR = Duration.ofDays(7);
     /** Held money isn't reserved, so without this, one person could fill the admins' list. */
     private static final int MOST_WAITING = 5;
     /** The longest list a sender gets. */
     private static final int MOST_FOR_SENDER = 50;
 
-    /** What became of a payment: the transfer if the money moved, otherwise the payment that waits or was declined. */
+    /** What became of a payment: the transfer if the money moved, otherwise the payment that waits or ended without moving any. */
     public record Sent(Transfer transfer, HeldTransfer held) {
     }
 
@@ -137,9 +137,25 @@ public class HeldTransferService {
         return heldTransfers.getForAdmin(heldId);
     }
 
+    /** For the sender. Cancelling twice is fine: the answer to the first may have been lost. Works while frozen. */
+    @Transactional
+    public HeldTransferResponse cancel(long heldId, long walletId) {
+        // Someone else's payment looks like none, so nobody can find out which numbers exist.
+        HeldTransfer held = heldTransfers.findByIdForUpdate(heldId).filter(h -> h.getFromWalletId() == walletId)
+                .orElseThrow(HeldTransferService::notFound);
+        switch (held.getStatus()) {
+            case HELD -> held.cancel();
+            case CANCELLED -> { }
+            case RELEASED -> throw ApiException.conflict("ALREADY_DECIDED",
+                    "This payment was just released, so it was sent.");
+            default -> throw ApiException.conflict("ALREADY_DECIDED", "This payment had already ended. No money moved.");
+        }
+        return heldTransfers.getForSender(heldId);
+    }
+
     @Transactional(readOnly = true)
     public Slice<HeldTransferResponse> listForSender(long walletId) {
-        return heldTransfers.findForSender(walletId, Instant.now().minus(DECLINED_SHOWS_FOR),
+        return heldTransfers.findForSender(walletId, Instant.now().minus(ENDED_SHOWS_FOR),
                 PageRequest.of(0, MOST_FOR_SENDER));
     }
 
@@ -153,8 +169,12 @@ public class HeldTransferService {
      * payment, and a release locks it before any wallet, so this can't cause a deadlock.
      */
     private HeldTransfer lockUndecided(long heldId, long adminId) {
-        HeldTransfer held = heldTransfers.findByIdForUpdate(heldId).orElseThrow(
-                () -> ApiException.notFound("HELD_TRANSFER_NOT_FOUND", "This held payment doesn't exist."));
+        HeldTransfer held = heldTransfers.findByIdForUpdate(heldId).orElseThrow(HeldTransferService::notFound);
+        if (held.getStatus() == HeldStatus.CANCELLED || held.getStatus() == HeldStatus.EXPIRED) {
+            throw ApiException.conflict("ALREADY_DECIDED", held.getStatus() == HeldStatus.CANCELLED
+                    ? "The sender cancelled this payment, so nothing was done."
+                    : "This payment waited too long and ended, so nothing was done.");
+        }
         if (held.getStatus() != HeldStatus.HELD) {
             throw ApiException.conflict("ALREADY_DECIDED",
                     "Someone already decided about this payment, so nothing more was done.");
@@ -182,6 +202,10 @@ public class HeldTransferService {
     private Wallet lock(long walletId) {
         return wallets.findByIdForUpdate(walletId)
                 .orElseThrow(() -> ApiException.notFound("WALLET_NOT_FOUND", "This wallet doesn't exist."));
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("HELD_TRANSFER_NOT_FOUND", "This held payment doesn't exist.");
     }
 
     private static Sent moved(Transfer transfer) {

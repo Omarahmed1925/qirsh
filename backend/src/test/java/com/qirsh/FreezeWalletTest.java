@@ -224,10 +224,13 @@ class FreezeWalletTest extends ApiTestSupport {
     @Test
     void refusesTheAdminsOwnWalletInBothDirections() throws Exception {
         String message = "You can't freeze or unfreeze your own wallet. Ask another admin.";
+        registerAdmin(newEmail());
         long own = walletOf(adminEmail);
         assertRefused(freezing(admin, own, REASON), 422, "OWN_WALLET", message);
         freeze(registerAdmin(newEmail()), own, REASON).andExpect(status().isOk());
-        assertRefused(unfreezing(admin, own, REASON), 422, "OWN_WALLET", message);
+        // Frozen, they are no admin any more, so they don't even get that far.
+        unfreeze(admin, own, REASON).andExpect(status().isUnauthorized());
+        assertThat(statusOf(own)).isEqualTo("FROZEN");
     }
 
     /** The last three have no character that anyone would see. */
@@ -293,6 +296,60 @@ class FreezeWalletTest extends ApiTestSupport {
     }
 
     // ---------- who may do and see this ----------
+
+    @Test
+    void theOwnerIsToldByEmailButNotWhy() throws Exception {
+        long wallet = walletOf(bobEmail);
+        freeze(admin, wallet, REASON).andExpect(status().isOk());
+        assertRefused(freezing(admin, wallet, REASON), 409, "ALREADY_FROZEN", "This wallet is already frozen.");
+        unfreeze(admin, wallet, "Found again").andExpect(status().isOk());
+        var notices = db.queryForList("select subject, text from notices where email = ? order by id", bobEmail);
+        assertThat(notices).extracting(n -> n.get("subject"))
+                .containsExactly("Your Qirsh wallet is frozen", "Your Qirsh wallet works again");
+        assertThat(notices.toString()).doesNotContain(REASON).doesNotContain("Found again").doesNotContain(adminEmail);
+    }
+
+    /** Someone else may be using the account. They keep the powers of a user, which a freeze makes harmless. */
+    @Test
+    void anAdminWithAFrozenWalletIsNoAdmin() throws Exception {
+        String otherEmail = newEmail();
+        String other = registerAdmin(otherEmail);
+        registerAdmin(newEmail());
+        freeze(admin, walletOf(otherEmail), REASON).andExpect(status().isOk());
+
+        mvc.perform(as(other, get("/admin/wallets")).param("email", bobEmail)).andExpect(status().isUnauthorized());
+        String again = accessToken(login(otherEmail, PASSWORD).andExpect(status().isOk()));
+        mvc.perform(as(again, get("/admin/wallets")).param("email", bobEmail)).andExpect(status().isForbidden());
+        unfreeze(again, walletOf(bobEmail), REASON).andExpect(status().isForbidden());
+        mvc.perform(as(again, get("/wallets/me"))).andExpect(jsonPath("$.status").value("FROZEN"));
+
+        unfreeze(admin, walletOf(otherEmail), REASON).andExpect(status().isOk());
+        String back = accessToken(login(otherEmail, PASSWORD).andExpect(status().isOk()));
+        mvc.perform(as(back, get("/admin/wallets")).param("email", bobEmail)).andExpect(status().isOk());
+    }
+
+    /** Otherwise one dishonest admin could freeze all others, and nobody would be left to undo it. */
+    @Test
+    void twoOtherAdminsAlwaysStay() throws Exception {
+        db.update("update users set role = 'USER' where email <> ?", adminEmail);
+        String secondEmail = newEmail(), thirdEmail = newEmail();
+        String second = registerAdmin(secondEmail);
+        String third = registerAdmin(thirdEmail);
+        long before = db.queryForObject("select coalesce(max(id), 0) from notices", Long.class);
+
+        // Each of them freezes the next one at the same time.
+        var answers = allAtOnce(List.of(freezing(admin, walletOf(secondEmail), REASON),
+                freezing(second, walletOf(thirdEmail), REASON), freezing(third, walletOf(adminEmail), REASON)));
+
+        assertThat(answers).filteredOn(a -> a.getStatus() == 200).hasSize(1);
+        assertThat(answers).filteredOn(a -> a.getStatus() != 200).hasSize(2)
+                .allSatisfy(a -> assertThat(a.getStatus()).isIn(401, 422));
+        assertThat(db.queryForObject("select count(*) from wallets w join users u on u.id = w.user_id "
+                + "where u.role = 'ADMIN' and w.status = 'ACTIVE'", Long.class)).isEqualTo(2);
+        assertThat(db.queryForList("select text from notices where id > ? and subject = 'An admin''s wallet was frozen'",
+                String.class, before)).as("both others hear of it").hasSize(2)
+                .allSatisfy(text -> assertThat(text).contains("froze the wallet of").doesNotContain(REASON));
+    }
 
     @Test
     void onlyAdminsGetIn() throws Exception {

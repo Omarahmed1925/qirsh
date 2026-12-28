@@ -38,16 +38,26 @@ public interface HeldTransferRepository extends JpaRepository<HeldTransfer, Long
     @Query("select h from HeldTransfer h where h.id = :id")
     Optional<HeldTransfer> findByIdForUpdate(long id);
 
-    /** What one wallet sent that still waits, or was declined after this time. Newest first. */
+    /** What one wallet sent that still waits, or was declined or expired after this time. Newest first. */
     @Query("""
             select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.createdAt)
             from HeldTransfer h
             join Wallet r on r.id = h.toWalletId join r.user receiver
             where h.fromWalletId = :walletId and (h.status = com.qirsh.model.HeldStatus.HELD
-                or h.status = com.qirsh.model.HeldStatus.DECLINED and h.decidedAt > :declinedAfter)
+                or h.status in (com.qirsh.model.HeldStatus.DECLINED, com.qirsh.model.HeldStatus.EXPIRED)
+                    and h.decidedAt > :endedAfter)
             order by h.id desc
             """)
-    Slice<HeldTransferResponse> findForSender(long walletId, Instant declinedAfter, Pageable pageable);
+    Slice<HeldTransferResponse> findForSender(long walletId, Instant endedAfter, Pageable pageable);
+
+    /** One held payment, as its sender sees it. */
+    @Query("""
+            select new com.qirsh.dto.HeldTransferResponse(h.id, h.status, receiver.email, h.amount, h.createdAt)
+            from HeldTransfer h
+            join Wallet r on r.id = h.toWalletId join r.user receiver
+            where h.id = :id
+            """)
+    HeldTransferResponse getForSender(long id);
 
     /** Everyone's payments that wait, oldest first. */
     @Query(value = FOR_ADMIN + "where h.status = com.qirsh.model.HeldStatus.HELD order by h.id",

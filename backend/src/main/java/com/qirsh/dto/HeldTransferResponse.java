@@ -10,7 +10,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /** A held payment as its sender sees it: not why it was held, and not who decided. */
 public record HeldTransferResponse(
         @Schema(description = "The held payment's own number, not a transfer's.") long id,
-        @Schema(description = "HELD while it waits for a check, DECLINED if it wasn't sent.") HeldStatus status,
+        @Schema(description = "HELD while it waits for a check. DECLINED, CANCELLED and EXPIRED mean that it wasn't "
+                + "sent.") HeldStatus status,
         @Schema(description = "The receiver's email") String counterparty,
         @Schema(description = "Whole piasters, always positive", example = "600000") long amount,
         String currency,

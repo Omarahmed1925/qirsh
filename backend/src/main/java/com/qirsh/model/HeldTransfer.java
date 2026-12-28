@@ -84,7 +84,12 @@ public class HeldTransfer {
         decide(HeldStatus.DECLINED, adminId);
     }
 
-    private void decide(HeldStatus decision, long adminId) {
+    /** By the sender, so no admin is stored. */
+    public void cancel() {
+        decide(HeldStatus.CANCELLED, null);
+    }
+
+    private void decide(HeldStatus decision, Long adminId) {
         status = decision;
         decidedByUserId = adminId;
         decidedAt = Instant.now();

@@ -43,6 +43,11 @@ spring:
         request.timeout.ms: 4000
         linger.ms: 0   # events are sent one at a time, so there is nothing to wait for
 
+  task:
+    scheduling:
+      # A slow mail server must not hold up the transfer events or the check of the books.
+      pool.size: 3
+
 logging:
   level:
     # While Kafka is down, its client warns on every attempt to connect. The publisher logs the problem once instead.
@@ -79,6 +84,11 @@ app:
     new-recipient-limit: ${REVIEW_NEW_RECIPIENT_LIMIT:500000}
     # Everything sent in 24 hours, to everyone together.
     daily-limit: ${REVIEW_DAILY_LIMIT:2000000}
+    # How often we look for payments that no admin has heard of. They get at most one email an hour.
+    tell-admins-every: 5m
+  notices:
+    # How often emails that tell someone what happened are sent.
+    send-every: 5s
   books-check:
     # Who gets an email when the nightly check finds that the books don't match, or can't run. Left empty, it is
     # only in the log.

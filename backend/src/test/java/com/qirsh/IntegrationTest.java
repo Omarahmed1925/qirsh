@@ -13,7 +13,9 @@ import org.springframework.context.annotation.Import;
 /** The whole application on a real PostgreSQL. All test classes share one context and one container. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "APP_URL=http://localhost:5173")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = { "APP_URL=http://localhost:5173",
+        // The tests run these themselves.
+        "app.notices.send-every=1h", "app.review.tell-admins-every=1h" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

@@ -35,6 +35,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
+import com.qirsh.service.HeldTransferUpkeep;
 import com.qirsh.service.TransferService;
 
 /** Payments that wait until an admin has checked them. The limits are the ones in application.yml. */
@@ -48,6 +49,7 @@ class HeldTransferTest extends ApiTestSupport {
     static final long OVER = NEW_RECIPIENT_LIMIT + 1;
 
     @Autowired TransferService transfers;
+    @Autowired HeldTransferUpkeep upkeep;
 
     String aliceEmail, bobEmail, carolEmail, adminEmail;
     String alice, bob, carol, admin;
@@ -584,6 +586,118 @@ class HeldTransferTest extends ApiTestSupport {
         mvc.perform(get("/transfers/held")).andExpect(status().isUnauthorized());
         assertThat(statusOf(held)).isEqualTo("HELD");
         assertThat(money()).isEqualTo(before);
+    }
+
+    // ---------- payments that end without a decision ----------
+
+    @Test
+    void theSenderCancelsAPaymentThatWaits() throws Exception {
+        topUp(alice, 9_000_000);
+        UUID key = UUID.randomUUID();
+        long held = heldIdOf(send(alice, bobEmail, "" + OVER, key));
+        String before = money();
+        for (String other : List.of(bob, carol, admin)) {
+            assertRefused(cancel(other, held), 404, "HELD_TRANSFER_NOT_FOUND", "This held payment doesn't exist.");
+        }
+        assertThat(statusOf(held)).isEqualTo("HELD");
+
+        for (int i = 0; i < 2; i++) { // the answer to the first may have been lost
+            cancel(alice, held).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(held))
+                    .andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.counterparty").value(bobEmail));
+        }
+        assertThat(money()).isEqualTo(before);
+        String late = "The sender cancelled this payment, so nothing was done.";
+        assertRefused(release(admin, held), 409, "ALREADY_DECIDED", late);
+        assertRefused(decline(admin, held), 409, "ALREADY_DECIDED", late);
+        mvc.perform(as(alice, get("/transfers/held"))).andExpect(jsonPath("$.items", hasSize(0)));
+        mvc.perform(as(admin, get("/admin/held-transfers"))).andExpect(jsonPath("$.items", hasSize(0)));
+        send(alice, bobEmail, "" + OVER, key).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(money()).isEqualTo(before);
+    }
+
+    @Test
+    void aPaymentThatEndedCantBeCancelled() throws Exception {
+        topUp(alice, 9_000_000);
+        long released = heldIdOf(send(alice, bobEmail, "" + OVER));
+        long declined = heldIdOf(send(alice, bobEmail, "" + OVER));
+        release(admin, released).andExpect(status().isOk());
+        decline(admin, declined).andExpect(status().isOk());
+        assertRefused(cancel(alice, released), 409, "ALREADY_DECIDED", "This payment was just released, so it was sent.");
+        assertRefused(cancel(alice, declined), 409, "ALREADY_DECIDED", "This payment had already ended. No money moved.");
+        mvc.perform(post("/transfers/held/" + released + "/cancel")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aFrozenSenderCanStillCancel() throws Exception {
+        topUp(alice, 1_000_000);
+        long held = heldIdOf(send(alice, bobEmail, "" + OVER));
+        freeze(aliceEmail, true);
+        cancel(alice, held).andExpect(status().isOk());
+    }
+
+    @RepeatedTest(5)
+    @Timeout(60)
+    void cancellingAndReleasingAtOnce() throws Exception {
+        topUp(alice, 2_000_000);
+        long held = heldIdOf(send(alice, bobEmail, "600000"));
+        var answers = allAtOnce(List.of(() -> cancel(alice, held), () -> release(admin, held)));
+        boolean cancelled = answers.getFirst().getStatus() == 200;
+        assertThat(answers).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+        assertThat(statusOf(held)).isEqualTo(cancelled ? "CANCELLED" : "RELEASED");
+        assertThat(balance(bobEmail)).isEqualTo(cancelled ? 0 : 600_000);
+    }
+
+    @Test
+    void aPaymentNobodyDecidesAboutExpiresAfterAWeek() throws Exception {
+        topUp(alice, 9_000_000);
+        long old = heldIdOf(send(alice, bobEmail, "" + OVER));
+        long newer = heldIdOf(send(alice, bobEmail, "" + OVER));
+        db.update("update held_transfers set created_at = now() - interval '7 days 1 minute' where id = ?", old);
+        db.update("update held_transfers set created_at = now() - interval '6 days 23 hours' where id = ?", newer);
+        String before = money();
+
+        upkeep.expireOld();
+
+        assertThat(statusOf(old)).isEqualTo("EXPIRED");
+        assertThat(statusOf(newer)).isEqualTo("HELD");
+        assertThat(money()).isEqualTo(before);
+        assertRefused(release(admin, old), 409, "ALREADY_DECIDED", "This payment waited too long and ended, so nothing was done.");
+        mvc.perform(as(alice, get("/transfers/held"))).andExpect(jsonPath("$.items[*].status", contains("HELD", "EXPIRED")));
+    }
+
+    @Test
+    void adminsGetOneEmailAnHourAboutWhatIsNew() throws Exception {
+        db.update("delete from notices");
+        db.update("update users set role = 'USER' where email <> ?", adminEmail);
+        String frozenAdmin = newEmail();
+        registerAdmin(frozenAdmin);
+        freeze(frozenAdmin, true);
+        topUp(alice, 9_000_000);
+        upkeep.tellAdmins();
+        assertThat(notices()).isEmpty();
+
+        heldIdOf(send(alice, bobEmail, "" + OVER));
+        heldIdOf(send(alice, carolEmail, "" + OVER));
+        upkeep.tellAdmins();
+        upkeep.tellAdmins();
+        assertThat(notices()).containsExactly(adminEmail + ": 2 payments are waiting for a check");
+        assertThat(db.queryForObject("select text from notices", String.class)).contains("http://localhost:5173/#admin")
+                .doesNotContain(aliceEmail).doesNotContain(bobEmail);
+
+        heldIdOf(send(alice, bobEmail, "" + OVER));
+        upkeep.tellAdmins();
+        assertThat(notices()).as("the last email is less than an hour old").hasSize(1);
+        db.update("update held_transfers set admins_told_at = admins_told_at - interval '61 minutes'");
+        upkeep.tellAdmins();
+        assertThat(notices()).hasSize(2).last().isEqualTo(adminEmail + ": A payment is waiting for a check");
+    }
+
+    private List<String> notices() {
+        return db.queryForList("select email || ': ' || subject from notices order by id", String.class);
+    }
+
+    private ResultActions cancel(String token, long heldId) throws Exception {
+        return mvc.perform(as(token, post("/transfers/held/" + heldId + "/cancel")));
     }
 
     // ---------- lists ----------

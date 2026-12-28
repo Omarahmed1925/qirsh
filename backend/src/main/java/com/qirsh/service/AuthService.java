@@ -301,7 +301,7 @@ public class AuthService {
         var claims = JwtClaimsSet.builder()
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
-                .claim("role", user.getRole().name())
+                .claim("role", users.powersOf(user.getId(), user.getRole()).name())
                 // Checked on every request, so a token from before the address was verified never works.
                 .claim(JwtConfig.VERIFIED_AT, user.getEmailVerifiedAt().toEpochMilli())
                 .issuedAt(now)

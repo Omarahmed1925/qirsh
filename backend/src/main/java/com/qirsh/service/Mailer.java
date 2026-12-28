@@ -121,6 +121,16 @@ public class Mailer {
                 """.formatted(properties.appUrl(), token));
     }
 
+    /** An email from {@link Notices}. */
+    void sendNotice(String to, String subject, String text) {
+        send(to, subject, text);
+    }
+
+    /** Where people open the app, for the text of a notice. */
+    String appUrl() {
+        return properties.appUrl();
+    }
+
     /**
      * What went wrong, for the log: the kind of error, and the mail server's reply code if it gave one. Never the
      * message, because mail servers repeat the address and even the text in it.

@@ -67,8 +67,9 @@ public class JwtConfig {
 
     /**
      * Also checks, on every request, that the account is still active, was verified at the moment the token says, and
-     * still has the token's role. Otherwise a suspended user could keep moving money until their token expires, and
-     * so could whoever used an account before the owner of its address took it over, or an admin who was removed.
+     * still has the token's powers. Otherwise a suspended user could keep moving money until their token expires, and
+     * so could whoever used an account before the owner of its address took it over, or an admin who was removed or
+     * whose wallet was frozen.
      */
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtKey, UserRepository users) {
@@ -76,6 +77,7 @@ public class JwtConfig {
                 token.getClaim(VERIFIED_AT) instanceof Number verifiedAt
                         && users.findRole(Long.parseLong(token.getSubject()), UserStatus.ACTIVE,
                                 Instant.ofEpochMilli(verifiedAt.longValue()))
+                                .map(role -> users.powersOf(Long.parseLong(token.getSubject()), role))
                                 .filter(role -> role.name().equals(token.getClaimAsString("role"))).isPresent()
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));

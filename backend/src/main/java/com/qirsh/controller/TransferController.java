@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -89,7 +90,7 @@ public class TransferController {
             content = @Content(schema = @Schema(implementation = TransferResponse.class)))
     @ApiResponse(responseCode = "202", description = "The payment waits for a check, and no money has moved",
             content = @Content(schema = @Schema(implementation = HeldTransferResponse.class)))
-    @ApiResponse(responseCode = "200", description = "The payment was declined after a check, and no money moved",
+    @ApiResponse(responseCode = "200", description = "The payment ended without moving any money. status says how",
             content = @Content(schema = @Schema(implementation = HeldTransferResponse.class)))
     ResponseEntity<Object> send(@AuthenticationPrincipal Jwt login,
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
@@ -132,10 +133,18 @@ public class TransferController {
 
     @GetMapping("/transfers/held")
     @Operation(summary = "Your payments that were held, newest first",
-            description = "Those that wait for a check, and those declined in the last 7 days. At most the newest 50.")
+            description = "Those that wait for a check, and those declined or expired in the last 7 days. At most the "
+                    + "newest 50.")
     HeldTransferList listHeld(@AuthenticationPrincipal Jwt login) {
         var found = heldTransfers.listForSender(walletOf(login));
         return new HeldTransferList(found.getContent(), found.hasNext());
+    }
+
+    @PostMapping("/transfers/held/{id}/cancel")
+    @Operation(summary = "Cancel one of your payments that waits for a check",
+            description = "No money moves. Repeating it is safe. ALREADY_DECIDED means that it was too late.")
+    HeldTransferResponse cancel(@AuthenticationPrincipal Jwt login, @PathVariable long id) {
+        return heldTransfers.cancel(id, walletOf(login));
     }
 
     private long walletOf(Jwt login) {

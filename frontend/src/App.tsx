@@ -111,7 +111,9 @@ export function App() {
               ? <Admin message={inPageToast} onDone={(text) => setToast({ id: nextId(), text, stays: false })}
                   onFailed={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
               : loggedIn
-              ? <Home entered={entered} onMoved={onMoved} onHeld={onHeld} message={inPageToast} />
+              ? <Home entered={entered} onMoved={onMoved} onHeld={onHeld} message={inPageToast}
+                  onCancelled={(text) => setToast({ id: nextId(), text, stays: false })}
+                  onTooLate={(text) => setToast({ id: nextId(), text, stays: true, failed: true })} />
               : link !== null
                 ? <LinkPage key={link} token={link} onEmail={setDraftEmail} onEnter={onEnter} onLeave={(to) => {
                     forgetLink();
