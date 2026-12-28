@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, KEY_REUSED, api, isUnconfirmed, type HeldPayment, type Transfer } from '../api';
 import { ignoreHeldKey, useFreshKeys } from '../keys';
 import { amountProblem, formatAmount, parseAmount, refusedForBalance } from '../money';
+import type { PayLink } from '../payLink';
 import { AlertIcon, Button, Field, breakable } from './ui';
 
 interface Errors { to?: string; amount?: string; note?: string; form?: string }
@@ -27,8 +28,10 @@ export function Frequent({ people, chosen, onChoose }: { people: string[]; chose
 
 const ABOUT_THE_RECIPIENT = ['RECIPIENT_NOT_FOUND', 'SAME_WALLET', 'RECIPIENT_UNAVAILABLE'];
 
-export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCancel }: {
+export function MoneyForm({ kind, link = null, balance, people, onDone, onCheckActivity, onCancel }: {
   kind: 'send' | 'top-up';
+  /** A payment to fill in, from a code or a link that someone else may have made. */
+  link?: PayLink | null;
   balance: number;
   /** The emails of the people that are paid often. */
   people: string[];
@@ -39,8 +42,8 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
   onCancel: () => void;
 }) {
   const sending = kind === 'send';
-  const [to, setTo] = useState('');
-  const [amount, setAmount] = useState('');
+  const [to, setTo] = useState(link?.email ?? '');
+  const [amount, setAmount] = useState(link?.amount ? formatAmount(link.amount) : '');
   const [note, setNote] = useState('');
   /** What the server said about the last try, until something is typed. */
   const [answer, setAnswer] = useState<Errors | null>(null);
@@ -57,13 +60,16 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
   /** The balance on the page now. A submit still has the one from when it started. */
   const balanceNow = useRef(balance);
   const form = useRef<HTMLFormElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   const person = to.trim().toLowerCase();
   const value = parseAmount(amount);
   const aboveBalance = sending && value !== null && value > balance;
   const unconfirmed = repeat?.person === person && repeat.value === value;
 
-  useEffect(() => (sending ? toInput : amountInput).current?.focus(), [sending]);
+  // With a link, on the first field that is still empty, or on the title to read what the link asks for. Never on the button.
+  const start = !sending || (link && !link.amount) ? amountInput : link ? title : toInput;
+  useEffect(() => start.current?.focus(), []);
   // Closing the form counts too: the next login's wallet must not pay for this one.
   useEffect(() => () => { edits.current++; }, []);
 
@@ -146,13 +152,14 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
 
   return (
     <form className="money-form" ref={form} onSubmit={submit} onKeyDown={ignoreHeldKey} noValidate aria-labelledby="money-form-title">
-      <h2 id="money-form-title">{sending ? 'Send money' : 'Add money'}</h2>
+      <h2 id="money-form-title" ref={title} tabIndex={-1}>{sending ? 'Send money' : 'Add money'}</h2>
+      {link && <p className="banner"><AlertIcon /> A code or link filled this in. Check who gets the money. Only pay people you know.</p>}
       {sending && (
         <Field label="To" name="to" type="email" inputMode="email" autoComplete="off" ref={toInput} value={to}
           hint="Their email on Qirsh." error={errors.to} onValue={(v) => { setTo(v); edited(); }} />
       )}
       {sending && (
-        <Frequent people={people} chosen={person} onChoose={(email) => { setTo(email); edited(); amountInput.current?.focus(); }} />
+        <Frequent people={link ? [] : people} chosen={person} onChoose={(email) => { setTo(email); edited(); amountInput.current?.focus(); }} />
       )}
       <Field label="Amount" name="amount" inputMode="decimal" autoComplete="off" suffix="EGP" ref={amountInput}
         value={amount} error={errors.amount}

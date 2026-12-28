@@ -25,10 +25,10 @@ class ForwardedForTest {
     @Test
     void takesTheAddressThatATrustedProxyAdded() throws Exception {
         for (int i = 1; i <= LIMIT; i++) {
-            assertThat(register(port, "198.51.100." + i + ", 203.0.113.9")).isEqualTo(202);
+            assertThat(register(port, "198.51.100." + i + ", 203.0.113.209")).isEqualTo(202);
         }
-        assertThat(register(port, "198.51.100.99, 203.0.113.9")).isEqualTo(429);
-        assertThat(register(port, "203.0.113.9, 203.0.113.10")).isEqualTo(202);
+        assertThat(register(port, "198.51.100.99, 203.0.113.209")).isEqualTo(429);
+        assertThat(register(port, "203.0.113.209, 203.0.113.210")).isEqualTo(202);
     }
 
     @Nested

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { HeldPayment } from '../api';
 import { useGlide } from '../motion';
+import type { PayLink } from '../payLink';
 import { useWallet, type Outcome } from '../useWallet';
 import { ActivityPage } from './ActivityPage';
 import { Admin } from './Admin';
@@ -34,8 +35,10 @@ export function pageOf(hash: string, isAdmin: boolean): PageName {
 }
 
 /** Everything after the login: the navigation and the page that is open. */
-export function Inside({ person, page, entered, coin, toast, say, closeToast, onMoved, onLeave }: {
+export function Inside({ person, payLink, onLinkUsed, page, entered, coin, toast, say, closeToast, onMoved, onLeave }: {
   person: { email: string; isAdmin: boolean };
+  payLink: PayLink | null;
+  onLinkUsed: () => void;
   page: PageName;
   /** The person just logged in or opened the wallet: no reload, and no other page in between. */
   entered: boolean;
@@ -88,10 +91,10 @@ export function Inside({ person, page, entered, coin, toast, say, closeToast, on
         {/* The message that passes sticks to this box, so it never covers the header. */}
         <div className="below-header">
           <main ref={main}>
-            <Home state={state} entered={entered} coin={coin} shown={page === 'wallet'} message={message}
+            <Home you={person.email} payLink={payLink} onLinkUsed={onLinkUsed} state={state} entered={entered} coin={coin} shown={page === 'wallet'} message={message}
               onCancelled={onDone} onTooLate={onFailed} onOutcome={onOutcome} />
             {page === 'activity' && <ActivityPage state={state} message={message} />}
-            {page === 'requests' && <Requests state={state} message={message} say={onDone} onOutcome={onOutcome} />}
+            {page === 'requests' && <Requests you={person.email} state={state} message={message} say={onDone} onOutcome={onOutcome} />}
             {page === 'jars' && <Jars state={state} message={message} say={onDone} />}
             {page === 'admin' && <Admin message={message} onDone={onDone} onFailed={onFailed} />}
           </main>

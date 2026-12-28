@@ -1,6 +1,8 @@
 package com.qirsh.controller;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.hibernate.validator.constraints.CodePointLength;
 import org.springframework.http.HttpStatus;
@@ -27,9 +29,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @Tag(name = "Requests")
@@ -46,6 +50,24 @@ public class PaymentRequestController {
             @CodePointLength(max = 140, message = "Use at most 140 characters.") String note) {
 
         AskRequest {
+            note = note == null || note.isBlank() ? null : note.strip();
+        }
+    }
+
+    record SplitRequest(
+            @Schema(description = "The others. You pay a share too.")
+            @NotEmpty(message = "Add at least one person.")
+            @Size(max = 10, message = "You can split with at most 10 people.")
+            List<@NotBlank(message = "Enter an email.") String> fromEmails,
+            @Schema(description = "The whole bill, in whole piasters", example = "30000")
+            @NotNull(message = "Enter an amount.")
+            @Positive(message = "The amount must be more than zero.")
+            @Max(value = TransferController.MAX_AMOUNT, message = "You can split at most 1,000,000 EGP at a time.") Long total,
+            @Schema(description = "Everyone sees it.", example = "Dinner", nullable = true)
+            @Pattern(regexp = ReasonRequest.NO_CONTROL_CHARACTERS, message = "Use plain text, without tabs or line breaks.")
+            @CodePointLength(max = 140, message = "Use at most 140 characters.") String note) {
+
+        SplitRequest {
             note = note == null || note.isBlank() ? null : note.strip();
         }
     }
@@ -78,6 +100,20 @@ public class PaymentRequestController {
         long payer = wallets.findIdByUserEmail(AuthService.normalize(request.fromEmail())).orElseThrow(
                 () -> ApiException.notFound("RECIPIENT_NOT_FOUND", "Nobody has an account with this email."));
         return service.ask(walletOf(login), payer, request.amount(), request.note());
+    }
+
+    @PostMapping("/requests/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Split a bill equally with others",
+            description = "Asks each of them for the same share. You keep yours, and the piasters that can't be shared "
+                    + "equally. If one of them can't be asked, nobody is. Repeating it gives the requests that are open.")
+    PaymentRequestService.Split split(@AuthenticationPrincipal Jwt login, @Valid @RequestBody SplitRequest request) {
+        Set<Long> payers = new LinkedHashSet<>();
+        for (String email : request.fromEmails()) {
+            payers.add(wallets.findIdByUserEmail(AuthService.normalize(email)).orElseThrow(() -> ApiException.notFound(
+                    "RECIPIENT_NOT_FOUND", "Nobody has an account with the email " + AuthService.normalize(email) + ".")));
+        }
+        return service.split(walletOf(login), payers, request.total(), request.note());
     }
 
     @PostMapping("/requests/{id}/pay")

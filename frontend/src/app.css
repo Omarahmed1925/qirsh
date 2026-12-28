@@ -121,6 +121,18 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 .people button:hover, .people button[aria-pressed='true'] { background: var(--raised); }
 .people button[aria-pressed='true'] { border-color: var(--ink); font-weight: 660; }
 
+.add-person { display: grid; gap: var(--s2); justify-items: start; }
+.add-person .field { width: 100%; }
+.others { list-style: none; margin: 0; padding: 0; }
+.others li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); border-bottom: 1px solid var(--line); }
+.others li > span { min-width: 0; overflow-wrap: break-word; }
+.others .button { flex: none; }
+.shares:empty { display: none; }
+.qr { display: block; width: min(100%, 16rem); border-radius: var(--radius-control); }
+.qr .paper { fill: var(--qr-paper); }
+.qr .dark { fill: var(--qr); }
+.my-code .who, .plain-link { overflow-wrap: anywhere; }
+.plain-link { user-select: all; }
 .lede { color: var(--ink-2); }
 .titled > .row, .titled > .money-form, .titled > .lede + .banner { margin-top: var(--s6); }
 .titled > .banner { margin-top: var(--s4); }

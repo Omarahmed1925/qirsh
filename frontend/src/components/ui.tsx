@@ -62,7 +62,7 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
         )}
       </div>
       <p id={`${id}-note`} className={error ? 'note error' : 'note'}>
-        {error ? <><AlertIcon /> {error}</> : <span>{hint}</span>}
+        {error ? <><AlertIcon /> <span>{error}</span></> : <span>{hint}</span>}
       </p>
     </div>
   );

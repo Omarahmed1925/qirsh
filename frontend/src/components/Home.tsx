@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { hasUnconfirmed } from '../api';
 import { useReducedMotion } from '../motion';
 import { formatAmount } from '../money';
+import type { PayLink } from '../payLink';
 import type { Outcome, WalletState } from '../useWallet';
 import { Activity } from './Activity';
 import { HeldPayments } from './HeldPayments';
 import { MoneyForm } from './MoneyForm';
+import { MyCode } from './MyCode';
 import { AlertIcon, Button } from './ui';
 
 /** How many of the newest transfers the wallet page shows. The activity page has them all. */
@@ -39,7 +41,12 @@ function Balance({ piasters }: { piasters: number }) {
 }
 
 /** The wallet page: the balance beside the coin, then what the person can do, then what happened last. */
-export function Home({ state, entered, message, coin, shown, onOutcome, onCancelled, onTooLate }: {
+export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, shown, onOutcome, onCancelled, onTooLate }: {
+  /** The email of this wallet's owner. */
+  you: string;
+  /** The payment that the page's address asks for. It's only filled in, and never sent by itself. */
+  payLink: PayLink | null;
+  onLinkUsed: () => void;
   state: WalletState;
   /** The person just logged in or opened the wallet, and didn't reload the page. */
   entered: boolean;
@@ -55,19 +62,24 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
 }) {
   const { wallet, transfers, held, people, jars, failure, load } = state;
   const aside = jars.reduce((sum, jar) => sum + jar.balance, 0);
-  const [form, setForm] = useState<'send' | 'top-up' | null>(null);
+  const frozen = wallet?.status === 'FROZEN';
+  const [form, setForm] = useState<'send' | 'top-up' | 'code' | null>(null);
+  /** What is open. A link that was just opened comes before a form that already was. */
+  const opened = payLink && !frozen ? 'send' : form;
   const sendButton = useRef<HTMLButtonElement>(null);
   const topUpButton = useRef<HTMLButtonElement>(null);
+  const codeButton = useRef<HTMLButtonElement>(null);
   /** The form that was just closed. Its button takes the focus. */
-  const closed = useRef<typeof form>(null);
+  const closed = useRef<typeof opened>(null);
   const frozenBanner = useRef<HTMLParagraphElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   /** The button that was pressed is gone, so the title takes the focus when the wallet appears or fails to. */
   const takeFocus = useRef(entered);
 
   function close() {
-    closed.current = form;
+    closed.current = opened;
     setForm(null);
+    if (payLink) onLinkUsed();
   }
 
   // Another page was opened over the form. It's closed when the person comes back.
@@ -76,12 +88,12 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
   // In an effect, because the buttons are back on the page only once React has rendered. After a payment, that can be
   // later than the next frame.
   useLayoutEffect(() => {
-    if (form || !closed.current) return;
-    const opener = closed.current === 'send' ? sendButton : topUpButton;
+    if (opened || !closed.current) return;
+    const opener = { send: sendButton, 'top-up': topUpButton, code: codeButton }[closed.current];
     closed.current = null;
     // Sending the whole balance disables "Send money", and a disabled button can't take the focus. A freeze disables both.
     (frozenBanner.current ?? (opener.current?.disabled ? topUpButton : opener).current)?.focus();
-  }, [form]);
+  }, [opened]);
 
   const loaded = wallet !== null;
   useLayoutEffect(() => {
@@ -91,7 +103,6 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
   }, [loaded, failure]);
 
   const failed = !wallet && failure !== null;
-  const frozen = wallet?.status === 'FROZEN';
   const empty = wallet?.balance === 0;
   // An unconfirmed payment may be what emptied the wallet, so it can still be repeated. The form stops any other.
   const canSend = !frozen && (!empty || hasUnconfirmed());
@@ -130,8 +141,8 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
               )}
             </div>
             {message}
-            {form ? (
-              <MoneyForm key={form} kind={form} balance={wallet.balance} people={people} onCheckActivity={load} onCancel={close} onDone={(answer) => {
+            {opened === 'code' ? <MyCode email={you} onClose={close} /> : opened ? (
+              <MoneyForm key={payLink ? `${payLink.email} ${payLink.amount}` : opened} kind={opened} link={payLink} balance={wallet.balance} people={people} onCheckActivity={load} onCancel={close} onDone={(answer) => {
                 close();
                 onOutcome(state.settle(answer));
               }} />
@@ -139,6 +150,7 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
               <div className="row">
                 <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>Send money</Button>
                 <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
+                <Button ref={codeButton} kind="quiet" disabled={frozen} onClick={() => setForm('code')}>Show my code</Button>
               </div>
             )}
             <HeldPayments list={held}

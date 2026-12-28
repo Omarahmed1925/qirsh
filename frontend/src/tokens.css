@@ -48,6 +48,9 @@
   --brass: #dcbc5e;
   --steel: #cdd3d8;
   --coin-print: #4a4230;
+  /* A QR code. Many cameras can't read a light one on a dark background. */
+  --qr: #14263a;
+  --qr-paper: #ffffff;
 }
 
 :root[data-theme='light'] {

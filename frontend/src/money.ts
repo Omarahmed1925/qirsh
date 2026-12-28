@@ -41,6 +41,12 @@ export function amountProblem(input: string, balance?: number, unconfirmed = fal
   return null;
 }
 
+/** A bill split equally between you and others. The piasters that can't be shared are yours. The server does the same. */
+export function sharesOf(total: number, others: number): { theirs: number; yours: number } {
+  const theirs = Math.floor(total / (others + 1));
+  return { theirs, yours: total - theirs * others };
+}
+
 /** Whether a transfer took money out of the balance. */
 export const isOut = (kind: Transfer['kind']) => kind === 'SENT' || kind === 'TO_JAR';
 

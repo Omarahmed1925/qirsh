@@ -345,6 +345,8 @@ export const api = {
   /** Needs no key, as all of these: the same request twice is one, and it can only be paid once. */
   ask: (fromEmail: string, amount: number, note: string) =>
     request<MoneyRequest>('POST', '/requests', { fromEmail, amount, note: note || null }),
+  split: (fromEmails: string[], total: number, note: string) =>
+    request<{ yourShare: number; asked: MoneyRequest[] }>('POST', '/requests/split', { fromEmails, total, note: note || null }),
   payRequest: (id: number) => request<Transfer | HeldPayment>('POST', `/requests/${id}/pay`),
   declineRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/decline`),
   cancelRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/cancel`),

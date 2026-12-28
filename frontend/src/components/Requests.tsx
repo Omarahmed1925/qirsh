@@ -5,6 +5,7 @@ import { formatAmount } from '../money';
 import type { Outcome, WalletState } from '../useWallet';
 import { shownTime } from './AdminTransfers';
 import { QuickForm } from './QuickForm';
+import { SplitForm } from './SplitForm';
 import { AlertIcon, Button, Heading, breakable } from './ui';
 
 const egp = (r: MoneyRequest) => `${formatAmount(r.amount)} EGP`;
@@ -21,7 +22,9 @@ export const requestState = (r: MoneyRequest, toPay: boolean) => ({
 type Action = 'pay' | 'decline' | 'cancel';
 
 /** What others ask you for, and what you ask of others. */
-export function Requests({ state, message, say, onOutcome }: {
+export function Requests({ you, state, message, say, onOutcome }: {
+  /** The email of this wallet's owner. */
+  you: string;
   state: WalletState;
   message: ReactNode;
   say: (text: string) => void;
@@ -29,14 +32,18 @@ export function Requests({ state, message, say, onOutcome }: {
   onOutcome: (outcome: Outcome) => void;
 }) {
   const { wallet, requests, people, failure } = state;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'one' | 'split' | null>(null);
   const opener = useRef<HTMLDivElement>(null);
-  const wasAsking = useRef(false);
+  const wasAsking = useRef<typeof asking>(null);
   useLayoutEffect(() => {
-    if (wasAsking.current && !asking) opener.current?.querySelector('button')?.focus();
+    if (wasAsking.current && !asking) opener.current?.querySelectorAll('button')[wasAsking.current === 'one' ? 0 : 1]?.focus();
     wasAsking.current = asking;
   }, [asking]);
   const frozen = wallet?.status === 'FROZEN';
+  /** The new ones first. One that was open already is in the list once. */
+  const addAsked = (added: MoneyRequest[]) => state.setRequests({
+    ...requests, asked: [...added, ...requests.asked.filter((r) => !added.some((a) => a.id === r.id))],
+  });
 
   return (
     <div className="titled requests">
@@ -51,18 +58,25 @@ export function Requests({ state, message, say, onOutcome }: {
       )}
       {frozen && <p className="banner"><AlertIcon /> Your wallet is frozen, so you can't ask or pay.</p>}
       {!wallet && !failure && <div className="skeleton" role="status" aria-label="Loading your requests"><i /><i /><i /></div>}
-      {wallet && (asking ? (
+      {wallet && (asking === 'split' ? (
+        <SplitForm you={you} people={people} onCheck={state.load} onCancel={() => setAsking(null)} onSplit={(asked, share) => {
+          addAsked(asked);
+          setAsking(null);
+          say(`Asked ${asked.length === 1 ? asked[0]!.counterparty : `${asked.length} people`} for ${formatAmount(share)} EGP${asked.length === 1 ? '' : ' each'}`);
+        }} />
+      ) : asking ? (
         <QuickForm title="Ask for money" fields={{ email: 'From', amount: 'Amount', note: 'Note' }} people={people} submit="Ask for" busyLabel="Asking"
-          errorsAt={{ RECIPIENT_NOT_FOUND: 'email', SAME_WALLET: 'email', TOO_MANY_OPEN: 'email' }} onCheck={state.load} onCancel={() => setAsking(false)}
+          errorsAt={{ RECIPIENT_NOT_FOUND: 'email', SAME_WALLET: 'email', TOO_MANY_OPEN: 'email' }} onCheck={state.load} onCancel={() => setAsking(null)}
           onSubmit={async ({ email, amount, note }) => {
             const request = await api.ask(email, amount, note);
-            state.setRequests({ ...requests, asked: [request, ...requests.asked.filter((r) => r.id !== request.id)] });
-            setAsking(false);
+            addAsked([request]);
+            setAsking(null);
             say(`Asked ${request.counterparty} for ${egp(request)}`);
           }} />
       ) : (
         <div className="row" ref={opener}>
-          <Button kind={requests.toPay.some((r) => r.status === 'PENDING') ? 'secondary' : 'primary'} disabled={frozen} onClick={() => setAsking(true)}>Ask for money</Button>
+          <Button kind={requests.toPay.some((r) => r.status === 'PENDING') ? 'secondary' : 'primary'} disabled={frozen} onClick={() => setAsking('one')}>Ask for money</Button>
+          <Button kind="secondary" disabled={frozen} onClick={() => setAsking('split')}>Split a bill</Button>
         </div>
       ))}
       {wallet && ([['To pay', true, requests.toPay, 'Nobody asks you for money.'], ['You asked for', false, requests.asked, "You haven't asked for any."]] as const)

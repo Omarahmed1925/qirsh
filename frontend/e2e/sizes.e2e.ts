@@ -1,4 +1,4 @@
-/** Requests and jars in every size and theme. Only Chromium can change the size of the text, so these are in a file of their own. */
+/** The forms and lists of the newer pages, in every size and theme. Only Chromium can change the size of the text, so these are in a file of their own. */
 import type { Page } from '@playwright/test';
 import { fitsEverywhere } from './looks';
 import { sql } from './stack';
@@ -79,4 +79,28 @@ test('requests in every size', async ({ page, alice, bob, carol }) => {
   await button(page, 'Pay 999,999.99 EGP').click();
   await says(page, 'Your balance is too low');
   await fitsEverywhere(page, page.locator('.question'));
+});
+
+test('the code, and a payment from a link, in every size', async ({ page, alice, bob }) => {
+  await openWallet(page, alice);
+  await button(page, 'Show my code').click();
+  await fitsEverywhere(page, page.locator('.my-code'));
+  await button(page, 'Done').click();
+  await page.evaluate((hash) => { location.hash = hash; }, `pay=${encodeURIComponent(bob.email)}&amount=100000000`);
+  await fitsEverywhere(page, page.locator('.money-form'));
+});
+
+test('splitting a bill, in every size', async ({ page, alice, bob, carol }) => {
+  await openWallet(page, alice);
+  await openPage(page, 'Requests');
+  await button(page, 'Split a bill').click();
+  await field(page, 'Whole bill').fill('1000000');
+  for (const person of [bob, carol]) {
+    await field(page, 'Split with').fill(person.email);
+    await button(page, 'Add person').click();
+  }
+  await field(page, 'Split with').fill('nobody@example.com');
+  await page.locator('.split button[type=submit]').click();
+  await says(page, 'Nobody has an account with the email nobody@example.com.');
+  await fitsEverywhere(page, page.locator('.split'));
 });

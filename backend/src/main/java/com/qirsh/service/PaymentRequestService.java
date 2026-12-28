@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
@@ -74,12 +75,12 @@ public class PaymentRequestService {
             }
         }
         if (open.size() >= MOST_OPEN_TO_ONE) {
-            throw ApiException.unprocessable("TOO_MANY_OPEN", "You already ask this person for money " + MOST_OPEN_TO_ONE
-                    + " times. Wait until they pay, or cancel one.");
+            throw ApiException.unprocessable("TOO_MANY_OPEN", "You already ask " + wallets.findEmailById(payerId)
+                    + " for money " + MOST_OPEN_TO_ONE + " times. Wait until they pay, or take one back.");
         }
         if (requests.countAsked(requesterId, payerId, Instant.now().minus(Duration.ofDays(1))) >= MOST_PER_DAY_TO_ONE) {
-            throw ApiException.unprocessable("TOO_MANY_OPEN", "You already asked this person for money " + MOST_PER_DAY_TO_ONE
-                    + " times today. Try again tomorrow.");
+            throw ApiException.unprocessable("TOO_MANY_OPEN", "You already asked " + wallets.findEmailById(payerId)
+                    + " for money " + MOST_PER_DAY_TO_ONE + " times today. Try again tomorrow.");
         }
         requireNotTooMany(requesterId);
         PaymentRequest request = requests.save(new PaymentRequest(requesterId, payerId, amount, note));
@@ -90,6 +91,24 @@ public class PaymentRequestService {
                 To pay or decline, log in and open Requests. Only pay people you know.
                 """.formatted(wallets.findEmailById(requesterId), Money.format(amount)));
         return shownToRequester(request);
+    }
+
+    /**
+     * Asks each of them for an equal share of a bill, or none of them if one can't be asked. The person who splits it pays a
+     * share too, and what is left over: piasters that can't be shared equally, so nobody else pays more than anyone.
+     */
+    @Transactional
+    public Split split(long requesterId, Set<Long> payerIds, long total, String note) {
+        long share = total / (payerIds.size() + 1);
+        if (share == 0) {
+            throw ApiException.unprocessable("AMOUNT_TOO_SMALL", "This is too little to split between so many people.");
+        }
+        List<PaymentRequestResponse> asked = payerIds.stream().map(payer -> ask(requesterId, payer, share, note)).toList();
+        return new Split(total - share * asked.size(), asked);
+    }
+
+    /** What the person who splits a bill pays, and what the others were asked for. */
+    public record Split(long yourShare, List<PaymentRequestResponse> asked) {
     }
 
     /**
@@ -190,8 +209,8 @@ public class PaymentRequestService {
         Duration wait = times.isEmpty() ? Duration.ZERO
                 : Duration.between(Instant.now().minus(Duration.ofDays(1)), times.getFirst());
         if (wait.isPositive()) {
-            throw ApiException.tooManyRequests("TOO_MANY_REQUESTS", "You asked for money " + MOST_PER_DAY
-                    + " times in 24 hours, which is the most. Try again in " + WaitTime.inWords(wait) + ".",
+            throw ApiException.tooManyRequests("TOO_MANY_REQUESTS", "You can ask for money " + MOST_PER_DAY
+                    + " times in 24 hours, and this would be more. Try again in " + WaitTime.inWords(wait) + ".",
                     WaitTime.seconds(wait));
         }
     }

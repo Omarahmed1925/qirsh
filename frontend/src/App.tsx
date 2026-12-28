@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { forgetLink, linkToken, session } from './api';
 import { announce } from './components/Activity';
 import { Auth } from './components/Auth';
@@ -6,6 +6,8 @@ import { Inside, pageOf } from './components/Inside';
 import { LinkPage, type Entry } from './components/LinkPage';
 import { ThemeButton, Toast, type ToastMessage } from './components/ui';
 import { useGlide, useReducedMotion } from './motion';
+import { formatAmount } from './money';
+import { readPayLink } from './payLink';
 import { Coin, type CoinEvent } from './stage/Coin';
 
 let eventId = 0;
@@ -24,7 +26,9 @@ export function App() {
   const [hash, setHash] = useState(() => location.hash);
   /** The person just logged in or opened the wallet: no reload, and no other page in between. */
   const [entered, setEntered] = useState(false);
-  const [entry, setEntry] = useState<Entry>('register');
+  const payLink = useMemo(() => readPayLink(hash), [hash]);
+  // Whoever opens a link to pay someone most likely has an account.
+  const [entry, setEntry] = useState<Entry>(payLink ? 'login' : 'register');
   const [notice, setNotice] = useState<string | null>(null);
   const [draftEmail, setDraftEmail] = useState('');
   const [event, setEvent] = useState<CoinEvent | null>(null);
@@ -41,7 +45,8 @@ export function App() {
     setEntry(why ? 'login' : 'register');
     setEvent(null);
     setToast(null);
-    // The next person starts in the wallet.
+    // The next person starts in the wallet. But a login that ended by itself was about to pay, and still wants to.
+    if (why && readPayLink(location.hash)) return;
     if (linkToken() === null) history.replaceState(null, '', location.pathname + location.search);
     setHash('');
   }, []);
@@ -74,7 +79,11 @@ export function App() {
   const person = loggedIn ? session.person() : null;
   if (person) {
     return (
-      <Inside person={person} page={pageOf(hash, person.isAdmin)} entered={entered} coin={coin} toast={toast} closeToast={closeToast}
+      <Inside person={person} payLink={payLink}
+        onLinkUsed={() => {
+          history.replaceState(null, '', location.pathname + location.search);
+          setHash('');
+        }} page={pageOf(hash, person.isAdmin)} entered={entered} coin={coin} toast={toast} closeToast={closeToast}
         say={(text, { stays = false, failed = false } = {}) => setToast({ id: nextId(), text, stays, failed })}
         onLeave={() => leave(null)}
         onMoved={({ transfer, alreadyKnown, balance }) => {
@@ -105,7 +114,7 @@ export function App() {
                     setEntry(to);
                     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('main input')?.focus());
                   }} />
-                : <Auth start={entry} notice={notice} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
+                : <Auth start={entry} notice={notice ?? (payLink && `Log in to pay ${payLink.email}${payLink.amount ? ` ${formatAmount(payLink.amount)} EGP` : ''}.`)} email={draftEmail} onEmail={setDraftEmail} onEnter={onEnter} />}
           </main>
           <Toast message={toast} onDone={closeToast} />
         </div>
