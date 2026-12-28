@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { WalletState } from '../useWallet';
 import { Activity } from './Activity';
+import { Spending } from './Spending';
 import { Statement } from './Statement';
 import { AlertIcon, Button, Heading } from './ui';
 
@@ -8,6 +9,7 @@ import { AlertIcon, Button, Heading } from './ui';
 export function ActivityPage({ state, message }: { state: WalletState; message: ReactNode }) {
   const { wallet, transfers, older, failure } = state;
   return (
+    <>
     <div className="titled activity">
       <div className="activity-head">
         <Heading>Activity</Heading>
@@ -34,5 +36,7 @@ export function ActivityPage({ state, message }: { state: WalletState; message: 
         </div>
       )}
     </div>
+    {wallet && transfers.length > 0 && <Spending newest={transfers[0]!.id} />}
+    </>
   );
 }

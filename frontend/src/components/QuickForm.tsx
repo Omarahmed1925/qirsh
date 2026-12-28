@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, KEY_REUSED } from '../api';
 import { ignoreHeldKey, useFreshKeys } from '../keys';
 import { amountProblem, formatAmount, parseAmount } from '../money';
@@ -13,7 +13,7 @@ type Errors = Partial<Record<FieldName | 'form', string>>;
  * A short form that opens in place of the button for it: asking for money, a new jar, money in and out of a jar. Sending
  * and adding money have a form of their own.
  */
-export function QuickForm({ title, fields, people = [], most, submit, busyLabel, hint, errorsAt = {}, onSubmit, onCheck, onCancel }: {
+export function QuickForm({ title, fields, people = [], most, submit, busyLabel, hint, errorsAt = {}, emailMissing = "Enter the email of the person you're asking.", children, onSubmit, onCheck, onCancel }: {
   title: string;
   /** Its fields, and the label of each. */
   fields: Partial<Record<FieldName, string>>;
@@ -26,8 +26,12 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
   hint?: (amount: number | null) => string;
   /** Codes of refusals that are about one field. */
   errorsAt?: Record<string, FieldName>;
-  /** Throws what the server says. */
-  onSubmit: (values: Values) => Promise<void>;
+  /** What to say when there is no email. */
+  emailMissing?: string;
+  /** More fields. The page that opens the form keeps their values. */
+  children?: ReactNode;
+  /** Throws what the server says. False when one of the page's own fields is wrong. */
+  onSubmit: (values: Values) => Promise<void | false>;
   /** Loads the page's data again, for when it may be out of date. */
   onCheck?: () => Promise<void>;
   onCancel: () => void;
@@ -52,7 +56,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
 
   function check(): Errors {
     const found: Errors = {};
-    if (fields.email && !email) found.email = "Enter the email of the person you're asking.";
+    if (fields.email && !email) found.email = emailMissing;
     else if (fields.email && !/^\S+@\S+\.\S+$/.test(email)) found.email = "This doesn't look like an email address.";
     if (fields.name && !text.name.trim()) found.name = 'Give the jar a name.';
     else if (fields.name && [...text.name.trim()].length > 40) found.name = 'Use at most 40 characters.';
@@ -81,8 +85,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
     setAnswer(null);
     setBusy(true);
     try {
-      await onSubmit({ email, name: text.name.trim(), amount: amount ?? 0, note: text.note.trim() });
-      return;
+      if (await onSubmit({ email, name: text.name.trim(), amount: amount ?? 0, note: text.note.trim() }) !== false) return;
     } catch (error) {
       const { code, message, fields: about } = error as ApiError;
       if (code === KEY_REUSED || code === 'WALLET_FROZEN') await onCheck?.();
@@ -90,7 +93,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
       const at = errorsAt[code];
       if (at) show({ [at]: message });
       else if (code === 'OFFLINE') show({ form: "We didn't hear back. Try again: it won't happen twice." });
-      else if (about) show({ email: about.fromEmail, name: about.name, amount: about.amount, note: about.note });
+      else if (about) show({ email: about.fromEmail ?? about.toEmail, name: about.name, amount: about.amount, note: about.note });
       else show({ form: message });
     }
     setBusy(false);
@@ -115,6 +118,7 @@ export function QuickForm({ title, fields, people = [], most, submit, busyLabel,
       )}
       {fields.name && <Field {...props('name')} dir="auto" hint="What are you saving for?" />}
       {fields.amount && <Field {...props('amount')} inputMode="decimal" suffix="EGP" hint={hint?.(usable ? amount : null)} />}
+      {children}
       {fields.note && <Field {...props('note')} dir="auto" hint="Optional. They see it too." />}
       <div role="alert">{errors.form && <p className="banner danger"><AlertIcon /> {errors.form}</p>}</div>
       <div className="row">

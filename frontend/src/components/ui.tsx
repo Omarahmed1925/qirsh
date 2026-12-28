@@ -33,6 +33,8 @@ export function Field({ label, hint, error, suffix, ref, onValue, ...rest }: {
   autoComplete?: string;
   inputMode?: 'decimal' | 'email';
   dir?: 'auto';
+  min?: string;
+  max?: string;
 }) {
   const id = useId();
   const [shown, setShown] = useState(false);

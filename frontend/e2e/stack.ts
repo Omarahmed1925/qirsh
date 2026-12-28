@@ -112,6 +112,7 @@ export default async function start() {
         MAIL_HOST: HOST,
         MAIL_PORT: String(PORTS.smtp),
         APP_URL: APP,
+        APP_SCHEDULED_PAYMENTS_PAY_EVERY: '1s',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

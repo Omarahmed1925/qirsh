@@ -52,6 +52,28 @@ export interface Jar {
 }
 
 /** Someone asks someone for money. CHECKING: it was paid, and an admin checks the payment first. */
+export type Repeats = 'ONCE' | 'WEEKLY' | 'MONTHLY';
+/** Days are like "2026-12-31", in Cairo. */
+export interface PlannedPayment {
+  id: number;
+  counterparty: string;
+  amount: number;
+  note: string | null;
+  repeats: Repeats;
+  nextOn: string;
+  /** The last day it couldn't be paid. */
+  lastMissedOn: string | null;
+}
+
+/** What moved between people in one month, such as "2026-12". */
+export interface MonthSpending {
+  month: string;
+  sent: number;
+  received: number;
+  people: { email: string; amount: number }[];
+  toOthers: number;
+}
+
 export interface MoneyRequest {
   id: number;
   status: 'PENDING' | 'CHECKING' | 'PAID' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
@@ -350,6 +372,12 @@ export const api = {
   payRequest: (id: number) => request<Transfer | HeldPayment>('POST', `/requests/${id}/pay`),
   declineRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/decline`),
   cancelRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/cancel`),
+  planned: () => request<{ items: PlannedPayment[] }>('GET', '/scheduled-payments').then(({ items }) => items),
+  plan: (toEmail: string, amount: number, note: string, repeats: Repeats, firstOn: string) =>
+    request<PlannedPayment>('POST', '/scheduled-payments', { toEmail, amount, note: note || null, repeats, firstOn }),
+  stopPlanned: (id: number) => request<void>('POST', `/scheduled-payments/${id}/stop`),
+  /** The last 6 months, newest first. */
+  spending: () => request<{ months: MonthSpending[] }>('GET', '/spending').then(({ months }) => months),
   jars: () => request<{ items: Jar[] }>('GET', '/jars').then(({ items }) => items),
   createJar: (name: string) => request<Jar>('POST', '/jars', { name }),
   putIn: (jarId: number, amount: number) =>

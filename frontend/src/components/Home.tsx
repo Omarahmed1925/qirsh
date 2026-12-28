@@ -8,6 +8,7 @@ import { Activity } from './Activity';
 import { HeldPayments } from './HeldPayments';
 import { MoneyForm } from './MoneyForm';
 import { MyCode } from './MyCode';
+import { PlanForm, PlannedPayments } from './Planned';
 import { AlertIcon, Button } from './ui';
 
 /** How many of the newest transfers the wallet page shows. The activity page has them all. */
@@ -63,12 +64,13 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
   const { wallet, transfers, held, people, jars, failure, load } = state;
   const aside = jars.reduce((sum, jar) => sum + jar.balance, 0);
   const frozen = wallet?.status === 'FROZEN';
-  const [form, setForm] = useState<'send' | 'top-up' | 'code' | null>(null);
+  const [form, setForm] = useState<'send' | 'top-up' | 'code' | 'plan' | null>(null);
   /** What is open. A link that was just opened comes before a form that already was. */
   const opened = payLink && !frozen ? 'send' : form;
   const sendButton = useRef<HTMLButtonElement>(null);
   const topUpButton = useRef<HTMLButtonElement>(null);
   const codeButton = useRef<HTMLButtonElement>(null);
+  const planButton = useRef<HTMLButtonElement>(null);
   /** The form that was just closed. Its button takes the focus. */
   const closed = useRef<typeof opened>(null);
   const frozenBanner = useRef<HTMLParagraphElement>(null);
@@ -89,7 +91,7 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
   // later than the next frame.
   useLayoutEffect(() => {
     if (opened || !closed.current) return;
-    const opener = { send: sendButton, 'top-up': topUpButton, code: codeButton }[closed.current];
+    const opener = { send: sendButton, 'top-up': topUpButton, code: codeButton, plan: planButton }[closed.current];
     closed.current = null;
     // Sending the whole balance disables "Send money", and a disabled button can't take the focus. A freeze disables both.
     (frozenBanner.current ?? (opener.current?.disabled ? topUpButton : opener).current)?.focus();
@@ -141,7 +143,8 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
               )}
             </div>
             {message}
-            {opened === 'code' ? <MyCode email={you} onClose={close} /> : opened ? (
+            {opened === 'code' ? <MyCode email={you} onClose={close} />
+              : opened === 'plan' ? <PlanForm state={state} onCancel={close} onPlanned={(text) => { close(); onCancelled(text); }} /> : opened ? (
               <MoneyForm key={payLink ? `${payLink.email} ${payLink.amount}` : opened} kind={opened} link={payLink} balance={wallet.balance} people={people} onCheckActivity={load} onCancel={close} onDone={(answer) => {
                 close();
                 onOutcome(state.settle(answer));
@@ -151,6 +154,7 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
                 <Button ref={sendButton} kind={empty ? 'secondary' : 'primary'} disabled={!canSend} onClick={() => setForm('send')}>Send money</Button>
                 <Button ref={topUpButton} kind={empty ? 'primary' : 'secondary'} disabled={frozen} onClick={() => setForm('top-up')}>Add money</Button>
                 <Button ref={codeButton} kind="quiet" disabled={frozen} onClick={() => setForm('code')}>Show my code</Button>
+                <Button ref={planButton} kind="quiet" disabled={frozen} onClick={() => setForm('plan')}>Plan a payment</Button>
               </div>
             )}
             <HeldPayments list={held}
@@ -160,6 +164,10 @@ export function Home({ you, payLink, onLinkUsed, state, entered, message, coin, 
                 onCancelled(text);
               }}
               onTooLate={(text) => { onTooLate(text); void load(); }} />
+            <PlannedPayments state={state} onStopped={(text, last) => {
+              if (last) title.current?.focus(); // the whole list is about to go
+              onCancelled(text);
+            }} />
           </div>
           <section className="activity" aria-labelledby="activity-title">
             <div className="activity-head">

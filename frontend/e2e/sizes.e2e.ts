@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { fitsEverywhere } from './looks';
 import { sql } from './stack';
-import { addMoney, button, expect, field, logOutAndIn, openPage, openWallet, says, test, type Person } from './support';
+import { addMoney, button, expect, field, logOutAndIn, openPage, openWallet, says, sendMoney, test, type Person } from './support';
 
 const jar = (page: Page, name: string) => page.locator('.jar-list > li').filter({ has: page.getByRole('heading', { name, exact: true }) });
 /** The label under each kind of note and coin. */
@@ -103,4 +103,23 @@ test('splitting a bill, in every size', async ({ page, alice, bob, carol }) => {
   await page.locator('.split button[type=submit]').click();
   await says(page, 'Nobody has an account with the email nobody@example.com.');
   await fitsEverywhere(page, page.locator('.split'));
+});
+
+test('planning a payment, planned ones and spending, in every size', async ({ page, alice, bob }) => {
+  await addMoney(alice, 2000);
+  await sendMoney(alice, bob, 1234.5);
+  await openWallet(page, alice);
+  await button(page, 'Plan a payment').click();
+  await field(page, 'To').fill(bob.email);
+  await field(page, 'Amount').fill('1000000');
+  await field(page, 'Note').fill('x'.repeat(140));
+  await fitsEverywhere(page, page.locator('.money-form'));
+  await page.locator('.money-form button[type=submit]').click();
+  await says(page, 'Planned 1,000,000.00 EGP');
+  await sql(`update scheduled_payments set last_missed_on = current_date where note like 'xxx%'`);
+  await page.reload();
+  await fitsEverywhere(page, page.locator('.planned'));
+  await openPage(page, 'Activity');
+  await expect(page.locator('.spending tbody tr')).toHaveCount(1);
+  await fitsEverywhere(page, page.locator('.spending'));
 });

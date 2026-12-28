@@ -66,6 +66,7 @@ public class AuthService {
     private final WalletRepository wallets;
     private final SentEmailRepository emails;
     private final LoginAttemptsRepository attempts;
+    private final ScheduledPaymentService planned;
     private final Mailer mailer;
     private final TransactionTemplate transaction;
     private final PasswordEncoder passwords;
@@ -75,12 +76,13 @@ public class AuthService {
     private final String unknownUserHash;
 
     AuthService(UserRepository users, WalletRepository wallets, SentEmailRepository emails,
-            LoginAttemptsRepository attempts, Mailer mailer, TransactionTemplate transaction,
+            LoginAttemptsRepository attempts, ScheduledPaymentService planned, Mailer mailer, TransactionTemplate transaction,
             PasswordEncoder passwords, JwtEncoder jwt, JwtProperties properties, SecretKey key) {
         this.users = users;
         this.wallets = wallets;
         this.emails = emails;
         this.attempts = attempts;
+        this.planned = planned;
         this.mailer = mailer;
         this.transaction = transaction;
         this.passwords = passwords;
@@ -165,6 +167,8 @@ public class AuthService {
             owner.verify(passwords.encode(password), Instant.now().truncatedTo(ChronoUnit.MILLIS));
             if (isNew) {
                 wallets.save(new Wallet(users.save(owner)));
+            } else {
+                planned.stopAllOf(owner.getId(), owner.getEmail());
             }
             clear(hash(link.getEmail())); // The counts per place end by themselves: see placeHash.
             return owner;

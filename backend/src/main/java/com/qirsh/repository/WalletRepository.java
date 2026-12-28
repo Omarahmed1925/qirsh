@@ -37,4 +37,8 @@ public interface WalletRepository extends JpaRepository<Wallet, Long> {
 
     @Query("select w.id from Wallet w where w.type = com.qirsh.model.WalletType.SYSTEM and w.currency = 'EGP'")
     Optional<Long> findSystemWalletId();
+
+    /** Someone who is suspended can't log in, and nothing may move their money for them either. */
+    @Query("select count(w) > 0 from Wallet w where w.id = :walletId and w.user.status = com.qirsh.model.UserStatus.ACTIVE")
+    boolean isOwnerActive(long walletId);
 }

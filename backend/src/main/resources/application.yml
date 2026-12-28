@@ -94,6 +94,9 @@ app:
   notices:
     # How often emails that tell someone what happened are sent.
     send-every: 5s
+  scheduled-payments:
+    # How often we look for planned payments whose day has come.
+    pay-every: 1m
   books-check:
     # Who gets an email when the nightly check finds that the books don't match, or can't run. Left empty, it is
     # only in the log.

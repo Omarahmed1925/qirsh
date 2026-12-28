@@ -133,6 +133,36 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 .qr .dark { fill: var(--qr); }
 .my-code .who, .plain-link { overflow-wrap: anywhere; }
 .plain-link { user-select: all; }
+.choice { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: var(--s1); font-weight: 640; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--s4); border: 1px solid var(--control); border-radius: var(--radius-control); }
+.choice input:checked + span { background: var(--raised); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 660; }
+.choice input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+.planned li { padding-block: var(--s3); border-bottom: 1px solid var(--line); }
+.planned li > .note { flex-basis: 100%; }
+
+/* One color, because it's one measure. The chosen month stands out, and the others stay readable. */
+.spending { max-width: calc(44rem + 2 * var(--edge)); margin-top: var(--s12); }
+.months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: min(var(--s2), 1vw); margin-top: var(--s4); position: relative; }
+/* The names of the months stay as small as those in the navigation, so six fit beside each other on a phone. */
+.months button { display: grid; gap: var(--s1); justify-items: center; min-width: 0; padding: var(--s6) 0 var(--s2); border: 0; background: none; color: var(--ink-2); font: inherit; font-size: min(var(--text-s), 3.4vw); cursor: pointer; }
+.months button[aria-pressed='true'] { color: var(--ink); font-weight: 660; }
+.months .column { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 8rem; border-bottom: 1px solid var(--control); }
+.months i { display: block; width: min(1.5rem, 60%); border-radius: 4px 4px 0 0; background: var(--control); transform-origin: bottom; transition: height var(--slow) var(--ease), background var(--fast); animation: grow-up var(--slow) var(--ease) both; }
+.months button:hover i { background: var(--ink-2); }
+.months button[aria-pressed='true'] i { background: var(--primary); }
+.months .tip { position: absolute; inset: 0 0 auto; color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; transition: opacity var(--fast); }
+/* Above all columns, because a large amount is wider than its own. The one under the mouse comes before the one with the focus. */
+.months:not(:has(button:hover)) button:focus-visible .tip, .months button:hover .tip { opacity: 1; }
+@keyframes grow-up { from { transform: scaleY(0); } }
+.spending .total { margin-top: var(--s4); }
+.spending .total strong { font-family: var(--font-display); font-size: var(--text-l); font-variant-numeric: tabular-nums; }
+.spending table { width: 100%; margin-top: var(--s4); border-collapse: collapse; table-layout: fixed; }
+.spending tbody th { padding: var(--s2) var(--s4) var(--s2) 0; text-align: start; font-weight: 500; overflow-wrap: anywhere; }
+.spending tbody th i { display: block; height: 0.5rem; min-width: 2px; margin-top: var(--s1); border-radius: 0 4px 4px 0; background: var(--primary); transition: width var(--medium) var(--ease); }
+.spending tbody td { width: min(40%, 9rem); text-align: end; vertical-align: top; padding-block: var(--s2); font-weight: 660; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .lede { color: var(--ink-2); }
 .titled > .row, .titled > .money-form, .titled > .lede + .banner { margin-top: var(--s6); }
 .titled > .banner { margin-top: var(--s4); }
@@ -410,7 +440,7 @@ nav a { position: relative; }
 /* ---------- without WebGL ---------- */
 
 /* It rolls like a wheel: 125% of its width is 2.5 times its radius. */
-.flat-coin { inset: 0; perspective: 250cqw; filter: drop-shadow(0.75rem 1.25rem 0 color-mix(in srgb, #0b1a2b 34%, var(--tray))); animation: roll-in var(--roll) var(--ease-roll); }
+.flat-coin { inset: 0; perspective: 250cqw; filter: drop-shadow(1.9cqw 3.2cqw 0 color-mix(in srgb, #0b1a2b 34%, var(--tray))); animation: roll-in var(--roll) var(--ease-roll); }
 .flat-coin > span { position: absolute; inset: 0; transform-style: preserve-3d; transition: rotate 1.1s cubic-bezier(0.3, 0.1, 0.2, 1); }
 .flat-coin img { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; animation: roll var(--roll) var(--ease-roll); }
 .flat-coin img:last-child { transform: rotateY(180deg); }
