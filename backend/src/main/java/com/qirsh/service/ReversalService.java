@@ -4,8 +4,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +18,8 @@ import com.qirsh.dto.AdminTransferResponse;
 import com.qirsh.exception.ApiException;
 import com.qirsh.model.Transfer;
 import com.qirsh.model.User;
+import com.qirsh.model.Wallet;
+import com.qirsh.repository.JarRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.UserRepository;
 import com.qirsh.repository.WalletRepository;
@@ -31,14 +37,16 @@ public class ReversalService {
     private final TransferService service;
     private final TransferRepository transfers;
     private final WalletRepository wallets;
+    private final JarRepository jars;
     private final UserRepository users;
     private final Notices notices;
 
     ReversalService(TransferService service, TransferRepository transfers, WalletRepository wallets,
-            UserRepository users, Notices notices) {
+            JarRepository jars, UserRepository users, Notices notices) {
         this.service = service;
         this.transfers = transfers;
         this.wallets = wallets;
+        this.jars = jars;
         this.users = users;
         this.notices = notices;
     }
@@ -65,6 +73,10 @@ public class ReversalService {
         // the wallet is locked.
         long sender = first.getFrom().getId();
         long receiver = first.getTo().getId();
+        if (wallets.isOneAJar(sender, receiver)) {
+            throw ApiException.unprocessable("OWN_JAR",
+                    "This person moved money to or from their own savings jar, so there's nothing to reverse.");
+        }
         long own = wallets.findIdByUserId(adminId).orElse(-1L);
         if (own == sender || own == receiver) {
             throw ApiException.unprocessable("OWN_TRANSFER", "You can't reverse your own transfer. Ask another admin.");
@@ -72,6 +84,7 @@ public class ReversalService {
 
         Transfer reversal;
         try {
+            takeFromJars(receiver, sender, first.getAmount());
             // A random key: with one that can be guessed, a user could take it first and block the reversal.
             // It ignores a freeze. Otherwise an admin would have to unfreeze a thief's wallet first, and the thief
             // could spend the money before it goes back.
@@ -84,7 +97,27 @@ public class ReversalService {
         tellBoth(first, reason);
         return new AdminTransferResponse(reversal.getId(), emailOf(first.getTo().getUser()),
                 emailOf(first.getFrom().getUser()), reversal.getAmount(), reversal.getCreatedAt(),
-                transferId, admin.getEmail(), reason, null);
+                transferId, admin.getEmail(), reason, null, false);
+    }
+
+    /**
+     * If the wallet has too little, the rest comes out of the person's savings jars. Otherwise a thief could put the money
+     * in one, and it could never go back. If all of it together is too little, the whole reversal fails and nothing moves.
+     */
+    private void takeFromJars(long receiver, long sender, long amount) {
+        // All locks in one order, lower id first, as everywhere.
+        List<Long> jarIds = jars.findOpenIds(receiver);
+        Map<Long, Wallet> locked = new TreeMap<>();
+        Stream.concat(Stream.of(receiver, sender), jarIds.stream()).sorted()
+                .forEach(id -> locked.put(id, wallets.findByIdForUpdate(id).orElseThrow()));
+        long missing = locked.get(receiver).canPay(amount) ? 0 : amount - locked.get(receiver).getBalance();
+        for (long jarId : jarIds) {
+            long taken = Math.min(missing, locked.get(jarId).getBalance());
+            if (taken > 0) {
+                service.transfer(jarId, receiver, taken, UUID.randomUUID(), null, true);
+                missing -= taken;
+            }
+        }
     }
 
     /** Only the person who loses the money hears why. Nobody hears which admin it was. */

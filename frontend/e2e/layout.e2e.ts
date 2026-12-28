@@ -6,7 +6,7 @@ import {
   expect, fillIn, findTransfers, form, holdBack, logOutAndIn, losing, openWallet, pay, reload, confirmReversal, reverseButton, row, says, sendMoney,
   submitButton, test, toast, type Person, openPage,
 } from './support';
-import { sql } from './stack';
+import { forgetHeldPayments, sql } from './stack';
 
 /** On a phone, while a message stays and wherever the page is scrolled: no control, and no note, is under it. */
 async function coversNothing(page: Page, text: 100 | 200) {
@@ -209,7 +209,7 @@ test('held payments in the wallet', async ({ page, admin, alice, bob }) => {
 });
 
 test('held payments on the admin page', async ({ page, admin, alice, bob }) => {
-  await sql('delete from held_transfers');
+  await forgetHeldPayments();
   await addMoney(alice, 21_000);
   await openWallet(page, admin);
   await openPage(page, 'Admin');

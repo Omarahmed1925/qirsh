@@ -20,7 +20,7 @@ public class Wallet {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Null for the system wallet. */
+    /** Null for the system wallet and for a savings jar. */
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
@@ -41,6 +41,13 @@ public class Wallet {
 
     public Wallet(User user) {
         this.user = user;
+    }
+
+    /** An empty savings jar. {@link Jar} says whose it is. */
+    public static Wallet forJar() {
+        Wallet wallet = new Wallet();
+        wallet.type = WalletType.JAR;
+        return wallet;
     }
 
     public boolean canPay(long amount) {

@@ -56,6 +56,7 @@ class HeldTransferTest extends ApiTestSupport {
 
     @BeforeEach
     void people() throws Exception {
+        db.update("update payment_requests set held_transfer_id = null");
         db.update("delete from held_transfers"); // the admins' list is about everyone
         aliceEmail = newEmail();
         bobEmail = newEmail();

@@ -16,8 +16,8 @@ import com.qirsh.model.LedgerEntry;
  */
 public interface StatementRepository extends Repository<LedgerEntry, Long> {
 
-    /** {@code otherEmail} is null when the other side is the system wallet. */
-    record Entry(Instant createdAt, Direction direction, long amount, String otherEmail, boolean isReversal) {
+    /** {@code otherEmail} is null when the other side is the system wallet or a savings jar. */
+    record Entry(Instant createdAt, Direction direction, long amount, String otherEmail, boolean isReversal, boolean isJar) {
     }
 
     @Query("select min(e.createdAt) from LedgerEntry e where e.wallet.id = :walletId")
@@ -38,7 +38,8 @@ public interface StatementRepository extends Repository<LedgerEntry, Long> {
 
     @Query("""
             select new com.qirsh.repository.StatementRepository$Entry(e.createdAt, e.direction, e.amount, u.email,
-                case when t.reversesTransferId is null then false else true end)
+                case when t.reversesTransferId is null then false else true end,
+                case when other.type = com.qirsh.model.WalletType.JAR then true else false end)
             from LedgerEntry e join e.transfer t
             join Wallet other on other.id = case when t.from.id = :walletId then t.to.id else t.from.id end
             left join other.user u

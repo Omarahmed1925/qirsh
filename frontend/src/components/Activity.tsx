@@ -1,11 +1,13 @@
 import type { Transfer } from '../api';
-import { formatAmount, signed } from '../money';
+import { formatAmount, isOut, signed } from '../money';
 
 export function describe(t: Transfer) {
   if (t.reversesTransferId) {
     // The money went back, so whoever sends it now had received it before.
     return `Reversal: ${t.counterparty === null ? 'added money' : `payment ${t.kind === 'SENT' ? 'from' : 'to'} ${t.counterparty}`}`;
   }
+  if (t.kind === 'TO_JAR') return `Into your jar ${t.jar}`;
+  if (t.kind === 'FROM_JAR') return `Out of your jar ${t.jar}`;
   return t.kind === 'TOP_UP' ? 'Added money' : `${t.kind === 'SENT' ? 'To' : 'From'} ${t.counterparty}`;
 }
 
@@ -52,7 +54,7 @@ export function Activity({ transfers, dayLevel: Day = 'h3' }: { transfers: Trans
         {items.map((t) => (
           <li key={t.id}>
             <span className="who">{describe(t)}</span>
-            <span className={t.kind === 'SENT' ? 'amount' : 'amount in'}>{signed(t.kind, t.amount)}</span>
+            <span className={isOut(t.kind) ? 'amount' : 'amount in'}>{signed(t.kind, t.amount)}</span>
             {t.note && <span className="message"><bdi>{t.note}</bdi></span>}
             <time dateTime={t.createdAt}>{time.format(new Date(t.createdAt))}</time>
           </li>

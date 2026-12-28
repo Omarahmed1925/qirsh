@@ -27,7 +27,27 @@
   --slow: 700ms;
   --roll: 1500ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drop: cubic-bezier(0.3, 1.35, 0.5, 1);
   --ease-roll: cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* Real money looks the same in the light and in the dark: the paper and the print of each note, and the metals. */
+:root {
+  --note-200: #d3c899;
+  --note-200-print: #59501f;
+  --note-100: #c2b3d6;
+  --note-100-print: #47336f;
+  --note-50: #dfab9d;
+  --note-50-print: #74292c;
+  --note-20: #b3cd9f;
+  --note-20-print: #2c5325;
+  --note-10: #ecc48f;
+  --note-10-print: #83430f;
+  --note-5: #a5cfcb;
+  --note-5-print: #1c5557;
+  --brass: #dcbc5e;
+  --steel: #cdd3d8;
+  --coin-print: #4a4230;
 }
 
 :root[data-theme='light'] {

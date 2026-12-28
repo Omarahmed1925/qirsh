@@ -4,7 +4,7 @@ import {
   activity, addMoney, balanceOf, button, expect, fillIn, form, heading, inWallet, logIn, losing, openWallet, pay, quiet, reload,
   says, sendMoney, setRole, showsBalance, storedKeys, submitButton, test, toast, type Person, openPage,
 } from './support';
-import { sql } from './stack';
+import { forgetHeldPayments, sql } from './stack';
 
 const DECISION = /\/api\/admin\/held-transfers\/\d+\/(release|decline)$/;
 const LIST = /\/api\/admin\/held-transfers\?/;
@@ -32,8 +32,8 @@ function countDecisions(page: Page): string[] {
 }
 
 /** The admins' list is about everyone, so nothing from another test may be in it. */
-test.beforeEach(() => sql('delete from held_transfers'));
-test.afterEach(() => sql('delete from held_transfers'));
+test.beforeEach(forgetHeldPayments);
+test.afterEach(forgetHeldPayments);
 
 test('the sender cancels a held payment', async ({ page, alice, bob }) => {
   await addMoney(alice, 9000);

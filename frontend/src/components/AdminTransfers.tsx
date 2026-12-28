@@ -7,6 +7,7 @@ import { AlertIcon, Button, DoneIcon, Field, breakable } from './ui';
 const egp = (t: AdminTransfer) => `${formatAmount(t.amount)} EGP`;
 
 export const title = (t: AdminTransfer) =>
+  t.jar ? (t.from === null ? `A savings jar to its owner, ${t.to}` : `${t.from} to a savings jar of theirs`) :
   t.from === null ? `Added money to ${t.to}`
     : t.to === null ? `Added money, taken back from ${t.from}`
       : `${t.from} to ${t.to}`;
@@ -197,7 +198,8 @@ function Row({ transfer: t, yours, asking, onAsk, onReversed, onFailed, onAlread
   const focusLeft = useRef(false);
   const textId = useId();
 
-  const normal = t.reversesTransferId === null && t.reversalId === null;
+  // Someone's own savings jar has nothing to give back.
+  const normal = t.reversesTransferId === null && t.reversalId === null && !t.jar;
   const tooOld = isTooOld(t);
   const canReverse = normal && !yours && !tooOld;
   // Another row's question can open while this one waits for its answer. This one stays until the answer is here.

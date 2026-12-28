@@ -22,6 +22,7 @@ import com.qirsh.model.HoldReason;
 import com.qirsh.model.Transfer;
 import com.qirsh.model.Wallet;
 import com.qirsh.repository.HeldTransferRepository;
+import com.qirsh.repository.PaymentRequestRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.util.WaitTime;
@@ -49,14 +50,16 @@ public class HeldTransferService {
     private final HeldTransferRepository heldTransfers;
     private final TransferRepository transfers;
     private final WalletRepository wallets;
+    private final PaymentRequestRepository requests;
     private final ReviewLimits limits;
 
     HeldTransferService(TransferService service, HeldTransferRepository heldTransfers, TransferRepository transfers,
-            WalletRepository wallets, ReviewLimits limits) {
+            WalletRepository wallets, PaymentRequestRepository requests, ReviewLimits limits) {
         this.service = service;
         this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.wallets = wallets;
+        this.requests = requests;
         this.limits = limits;
     }
 
@@ -139,6 +142,8 @@ public class HeldTransferService {
     @Transactional
     public AdminHeldTransferResponse release(long heldId, long adminId) {
         HeldTransfer held = lockUndecided(heldId, adminId);
+        // Before the wallets, as when a request is paid, so the two can't cause a deadlock.
+        var request = requests.findByHeldTransferForUpdate(heldId);
         Transfer transfer;
         try {
             // A random key: the sender chose the held payment's key, and could have used it for a top-up since.
@@ -148,6 +153,7 @@ public class HeldTransferService {
             throw forAdmin(e, heldId);
         }
         held.release(transfer, adminId);
+        request.ifPresent(r -> r.paidWith(transfer));
         return heldTransfers.getForAdmin(heldId);
     }
 

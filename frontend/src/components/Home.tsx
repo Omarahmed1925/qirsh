@@ -53,7 +53,8 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
   onCancelled: (message: string) => void;
   onTooLate: (message: string) => void;
 }) {
-  const { wallet, transfers, held, people, failure, load } = state;
+  const { wallet, transfers, held, people, jars, failure, load } = state;
+  const aside = jars.reduce((sum, jar) => sum + jar.balance, 0);
   const [form, setForm] = useState<'send' | 'top-up' | null>(null);
   const sendButton = useRef<HTMLButtonElement>(null);
   const topUpButton = useRef<HTMLButtonElement>(null);
@@ -101,6 +102,7 @@ export function Home({ state, entered, message, coin, shown, onOutcome, onCancel
           <div className="money">
             <h1 className="balance-label" ref={title} tabIndex={-1}>Your balance</h1>
             <Balance piasters={wallet.balance} />
+            {aside > 0 && <a className="link aside" href="#jars">{formatAmount(aside)} EGP in savings jars</a>}
           </div>
         )}
         {!wallet && <div className="skeleton money"><i style={{ width: '7rem' }} /><i className="tall" /></div>}

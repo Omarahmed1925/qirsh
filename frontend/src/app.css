@@ -121,6 +121,55 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
 .people button:hover, .people button[aria-pressed='true'] { background: var(--raised); }
 .people button[aria-pressed='true'] { border-color: var(--ink); font-weight: 660; }
 
+.lede { color: var(--ink-2); }
+.titled > .row, .titled > .money-form, .titled > .lede + .banner { margin-top: var(--s6); }
+.titled > .banner { margin-top: var(--s4); }
+.aside { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); }
+nav a { position: relative; }
+.count { min-width: 1.5em; margin-inline-start: auto; padding: 0 0.4em; border-radius: 1em; background: var(--primary); color: var(--on-primary); font-size: var(--text-s); font-weight: 700; line-height: 1.5; text-align: center; }
+
+.requests .choices, .requests .question { flex-basis: 100%; margin-top: var(--s3); }
+.requests .held li { padding-block: var(--s4); border-bottom: 1px solid var(--line); }
+.requests .choices > [data-action='cancel'] { margin-inline-start: calc(-1 * var(--s3)); }
+.requests li:last-child { border-bottom: 0; }
+.requests section ul { margin-top: var(--s2); }
+
+/* ---------- savings jars ---------- */
+
+.jar-list > li {
+  display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s4) var(--s8); align-items: end;
+  margin-top: var(--s8); padding-bottom: var(--s8); border-bottom: 1px solid var(--line);
+}
+.jar-list > li:last-child { border-bottom: 0; }
+.jar-picture { width: 100%; align-self: end; }
+.jar-picture :is(.rim, .shine) { fill: none; stroke: var(--control); stroke-width: 2.5; stroke-linecap: round; }
+.jar-picture .shine { stroke: var(--raised); stroke-width: 5; opacity: 0.75; }
+.jar-picture .glass { fill: var(--tray); fill-opacity: 0.55; }
+.jar-picture .lid { fill: var(--primary); }
+.jar-picture .lid + .rim { stroke: var(--on-primary); stroke-width: 1.5; opacity: 0.6; }
+.jar-picture .rolls > g { animation: into-jar var(--slow) calc(var(--fast) * var(--turn) * 0.6) var(--ease) both; }
+.jar-money { container-type: inline-size; display: grid; gap: var(--s1); min-width: 0; }
+.jar-money h2 { overflow-wrap: anywhere; }
+.jar-amount { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
+.jar-amount small { font-family: var(--font); font-size: 0.55em; font-weight: 560; color: var(--ink-2); }
+.jar-actions { grid-column: 1 / -1; }
+.jar-actions .button.quiet { padding-inline: var(--s2); }
+
+/* The notes and coins an amount would be. Each kind is a small fan, with its count below. */
+.cash { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s4) var(--s6); margin-top: var(--s3); }
+.cash li { display: grid; gap: var(--s1); font-size: var(--text-s); font-weight: 560; font-variant-numeric: tabular-nums; }
+.cash .rest { align-self: end; color: var(--ink-2); }
+.pile { display: flex; }
+/* A pile of 5 is as wide as its jar's column at most, however large the text is. */
+.piece { display: block; width: min(8.25rem, 60cqi); }
+.piece.round { width: min(2.75rem, 40cqi); }
+.drawn { flex: none; animation: drop var(--slow) calc(var(--fast) * var(--turn) * 0.45) var(--ease-drop) backwards; transition: translate var(--medium) var(--ease); }
+.drawn + .drawn { margin-inline-start: calc(min(1.25rem, 10cqi) - min(8.25rem, 60cqi)); }
+.coins .drawn + .drawn { margin-inline-start: calc(min(1rem, 15cqi) - min(2.75rem, 40cqi)); }
+.cash li:hover .drawn { translate: 0 -0.25rem; }
+@keyframes drop { from { opacity: 0; transform: translateY(-9rem) rotate(-14deg); } 55% { opacity: 1; } }
+@keyframes into-jar { from { opacity: 0; transform: translateY(-70px); } }
+
 /* ---------- controls ---------- */
 
 .button {
@@ -379,6 +428,7 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
   nav { position: fixed; inset: auto 0 0; z-index: 2; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--page); }
   /* Its text stays small, as in a phone's own apps, so every page fits in the bar. */
   nav a { flex-direction: column; justify-content: center; gap: 0; min-height: var(--bar); padding: var(--s1); border-radius: 0; font-size: min(var(--text-s), 4cqw + 0.25rem, 4.2vw); line-height: 1.3; }
+  .count { position: absolute; top: 0.125rem; inset-inline-start: calc(50% + 0.5rem); margin: 0; font-size: min(var(--text-s), 4vw); }
   nav a[aria-current] { background: none; box-shadow: inset 0 3px var(--ink); }
   .inside .below-header { --edge: max(var(--s4), (100vw - 34rem) / 2); }
   .inside .toast-region { max-width: none; bottom: calc(var(--bar) + var(--s4)); }
@@ -398,6 +448,8 @@ nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight:
   .band .balance { grid-area: money; font-size: 13cqw; margin-top: var(--s2); }
   .band .skeleton { display: grid; grid-area: money; }
   .band .stage { grid-area: coin; }
+  .band .aside { grid-column: 1 / -1; }
+  .jar-list > li { grid-template-columns: minmax(0, min(5.5rem, 24vw)) minmax(0, 1fr); column-gap: min(var(--s4), 5vw); }
 }
 
 /* A phone on its side: too low for the coin above the page, so it goes beside it. */

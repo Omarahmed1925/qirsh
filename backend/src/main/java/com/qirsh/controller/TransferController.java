@@ -3,7 +3,10 @@ package com.qirsh.controller;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.hibernate.validator.constraints.CodePointLength;
 import org.springframework.data.domain.Limit;
@@ -27,11 +30,15 @@ import com.qirsh.dto.TransferResponse;
 import com.qirsh.dto.TransferResponse.Kind;
 import com.qirsh.exception.ApiException;
 import com.qirsh.model.HeldStatus;
+import com.qirsh.model.Jar;
 import com.qirsh.model.Transfer;
+import com.qirsh.model.Wallet;
+import com.qirsh.repository.JarRepository;
 import com.qirsh.repository.TransferRepository;
 import com.qirsh.repository.WalletRepository;
 import com.qirsh.service.AuthService;
 import com.qirsh.service.HeldTransferService;
+import com.qirsh.service.HeldTransferService.Sent;
 import com.qirsh.service.TransferService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -89,13 +96,15 @@ public class TransferController {
     private final HeldTransferService heldTransfers;
     private final TransferRepository transfers;
     private final WalletRepository wallets;
+    private final JarRepository jars;
 
     TransferController(TransferService service, HeldTransferService heldTransfers, TransferRepository transfers,
-            WalletRepository wallets) {
+            WalletRepository wallets, JarRepository jars) {
         this.service = service;
         this.heldTransfers = heldTransfers;
         this.transfers = transfers;
         this.wallets = wallets;
+        this.jars = jars;
     }
 
     @PostMapping("/transfers")
@@ -114,7 +123,16 @@ public class TransferController {
         String toEmail = AuthService.normalize(request.toEmail());
         long to = wallets.findIdByUserEmail(toEmail).orElseThrow(
                 () -> ApiException.notFound("RECIPIENT_NOT_FOUND", "Nobody has an account with this email."));
-        var sent = heldTransfers.send(walletOf(login), to, request.amount(), idempotencyKey, request.note());
+        return answerOf(heldTransfers.send(walletOf(login), to, request.amount(), idempotencyKey, request.note()), toEmail);
+    }
+
+    /** For a payment that names a wallet and not an email. */
+    static ResponseEntity<Object> answerOf(Sent sent, WalletRepository wallets) {
+        long to = sent.transfer() != null ? sent.transfer().getTo().getId() : sent.held().getToWalletId();
+        return answerOf(sent, wallets.findEmailById(to));
+    }
+
+    private static ResponseEntity<Object> answerOf(Sent sent, String toEmail) {
         if (sent.transfer() != null) {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(TransferResponse.of(sent.transfer(), Kind.SENT, toEmail));
@@ -143,7 +161,9 @@ public class TransferController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         long walletId = walletOf(login);
         var found = transfers.findForWallet(walletId, PageRequest.of(page, size));
-        return new TransferPage(found.map(t -> TransferResponse.of(t, walletId)).getContent(),
+        List<Long> others = found.stream().flatMap(t -> Stream.of(t.getFrom(), t.getTo())).map(Wallet::getId).toList();
+        Map<Long, String> jarNames = jars.findAllById(others).stream().collect(Collectors.toMap(Jar::getId, Jar::getName));
+        return new TransferPage(found.map(t -> TransferResponse.of(t, walletId, jarNames)).getContent(),
                 page, found.getTotalElements(), found.hasNext());
     }
 
@@ -172,6 +192,10 @@ public class TransferController {
     }
 
     private long walletOf(Jwt login) {
+        return walletOf(login, wallets);
+    }
+
+    static long walletOf(Jwt login, WalletRepository wallets) {
         return wallets.findIdByUserId(Long.parseLong(login.getSubject())).orElseThrow(
                 () -> ApiException.notFound("WALLET_NOT_FOUND", "This account has no wallet."));
     }

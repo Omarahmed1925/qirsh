@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 import { APP } from './e2e/stack';
 
 /** What everything about money runs in. The other checks are about the page, and run in Chromium only. */
-const MONEY = /(money|held-keys|held-payments|admin|freeze|statement)\.e2e\.ts$/;
+const MONEY = /(money|jars|requests|held-keys|held-payments|admin|freeze|statement)\.e2e\.ts$/;
 
 export default defineConfig({
   testDir: 'e2e',

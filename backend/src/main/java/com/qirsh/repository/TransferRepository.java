@@ -35,7 +35,9 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
     /** Newest first. An empty email means everyone's transfers. */
     @Query(value = """
             select new com.qirsh.dto.AdminTransferResponse(t.id, sender.email, receiver.email, t.amount,
-                t.createdAt, t.reversesTransferId, admin.email, t.reversalReason, reversal.id)
+                t.createdAt, t.reversesTransferId, admin.email, t.reversalReason, reversal.id,
+                case when sender is null and t.from.type = com.qirsh.model.WalletType.JAR
+                    or receiver is null and t.to.type = com.qirsh.model.WalletType.JAR then true else false end)
             from Transfer t
             left join t.from.user sender
             left join t.to.user receiver
@@ -67,8 +69,11 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
             """)
     List<String> findPaidOften(long fromId, Instant time, Limit limit);
 
-    /** When one wallet paid, newest first. Without reversals, which nobody chose to send. */
-    @Query("select t.createdAt from Transfer t where t.from.id = :fromId and t.reversesTransferId is null order by t.id desc")
+    /** When one wallet paid, newest first. Without reversals, which nobody chose to send, and savings jars. */
+    @Query("""
+            select t.createdAt from Transfer t where t.from.id = :fromId and t.reversesTransferId is null
+                and t.to.type <> com.qirsh.model.WalletType.JAR order by t.id desc
+            """)
     List<Instant> findTimesSent(long fromId, Pageable pageable);
 
     /** In whole piasters. */
@@ -80,13 +85,14 @@ public interface TransferRepository extends JpaRepository<Transfer, Long> {
 
     /**
      * What one wallet paid after this time, to everyone and to one recipient. Without reversals, which nobody chose to
-     * send, and without payments that an admin released, which were checked already.
+     * send, without payments that an admin released, which were checked already, and without the person's own savings jars.
      */
     @Query("""
             select coalesce(sum(t.amount), 0) as total,
                 coalesce(sum(case when t.to.id = :toId then t.amount end), 0) as toRecipient
             from Transfer t
             where t.from.id = :fromId and t.createdAt > :time and t.reversesTransferId is null
+                and t.to.type <> com.qirsh.model.WalletType.JAR
                 and not exists (select h.id from HeldTransfer h where h.transferId = t.id)
             """)
     AmountsSent sumSentAfter(Instant time, long fromId, long toId);

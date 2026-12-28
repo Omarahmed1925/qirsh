@@ -16,7 +16,7 @@ class FakeStorage {
 }
 
 const ALICE = 'alice@example.com', CAROL = 'carol@example.com', BOB = 'bob@example.com';
-const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null };
+const TRANSFER: Transfer = { id: 7, kind: 'SENT', counterparty: BOB, jar: null, amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null };
 
 /** What the API gives at login. Every login gets another token. */
 let logins = 0;
@@ -493,6 +493,14 @@ describe('says what happened, and how to pay again when an earlier try had alrea
       expect(announce(TRANSFER, false, balance)).toBe(`Sent 150.00 EGP to ${BOB}`);
       expect(announce(added, false, balance)).toBe('Added 150.00 EGP');
     }
+  });
+});
+
+describe('an answer without a body', () => {
+  it('is a success', async () => {
+    const { api } = await openTab();
+    answer = () => Promise.resolve(new Response(null, { status: 204 }));
+    await expect(api.closeJar(1)).resolves.toBeUndefined();
   });
 });
 

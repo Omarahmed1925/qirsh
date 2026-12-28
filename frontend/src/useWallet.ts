@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ApiError, alreadyWentThrough, api, isHeld, session, type HeldPayment, type HeldPaymentList, type Transfer, type Wallet,
+  ApiError, alreadyWentThrough, api, isHeld, session, type HeldPayment, type HeldPaymentList, type Jar, type MoneyRequest,
+  type RequestLists, type Transfer, type Wallet,
 } from './api';
 
 /** What came of a payment. `balance` was loaded together with the known transfers, so it includes one that is among them. */
@@ -13,6 +14,8 @@ export function useWallet() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [held, setHeld] = useState<HeldPaymentList>({ items: [], hasMore: false });
+  const [jars, setJars] = useState<Jar[]>([]);
+  const [requests, setRequests] = useState<RequestLists>({ toPay: [], asked: [] });
   /** The emails of the people that are paid often. The wallet works without them, so nothing is said if they don't load. */
   const [people, setPeople] = useState<string[]>([]);
   const [pages, setPages] = useState({ loaded: 0, hasMore: false });
@@ -23,10 +26,13 @@ export function useWallet() {
     setFailure(null);
     api.people().then(setPeople, () => {});
     try {
-      const [nextWallet, page, nextHeld] = await Promise.all([api.wallet(), api.transfers(), api.heldPayments()]);
+      const [nextWallet, page, nextHeld, nextJars, nextRequests] = await Promise.all(
+        [api.wallet(), api.transfers(), api.heldPayments(), api.jars(), api.requests()]);
       setWallet(nextWallet);
       setTransfers(page.items);
       setHeld(nextHeld);
+      setJars(nextJars);
+      setRequests(nextRequests);
       setPages({ loaded: 1, hasMore: page.hasMore });
     } catch (error) {
       if (session.exists()) setFailure((error as ApiError).message);
@@ -70,9 +76,15 @@ export function useWallet() {
     return { transfer: answer, alreadyKnown, balance: wallet!.balance };
   }
 
+  /** One request changed. */
+  function setRequest(next: MoneyRequest) {
+    const replace = (list: MoneyRequest[]) => list.map((r) => (r.id === next.id ? next : r));
+    setRequests(({ toPay, asked }) => ({ toPay: replace(toPay), asked: replace(asked) }));
+  }
+
   const dropHeld = (id: number) => setHeld({ ...held, items: held.items.filter((p) => p.id !== id) });
 
-  return { wallet, transfers, held, people, hasOlder: pages.hasMore, older, failure, load, loadOlder, settle, dropHeld };
+  return { wallet, transfers, held, people, jars, setJars, requests, setRequests, setRequest, hasOlder: pages.hasMore, older, failure, load, loadOlder, settle, dropHeld };
 }
 
 export type WalletState = ReturnType<typeof useWallet>;

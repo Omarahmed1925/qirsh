@@ -83,6 +83,9 @@ public class StatementService {
     private static String describe(Entry entry) {
         boolean in = entry.direction() == Direction.CREDIT;
         String other = entry.otherEmail();
+        if (entry.isJar()) {
+            return in ? "From a savings jar" : "To a savings jar";
+        }
         if (entry.isReversal()) {
             // The money went back, so whoever gets it now had paid it before.
             return "Reversal: " + (other == null ? "added money" : (in ? "payment to " : "payment from ") + other);

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, KEY_REUSED, api, isUnconfirmed, type HeldPayment, type Transfer } from '../api';
+import { ignoreHeldKey, useFreshKeys } from '../keys';
 import { amountProblem, formatAmount, parseAmount, refusedForBalance } from '../money';
 import { AlertIcon, Button, Field, breakable } from './ui';
 
@@ -7,6 +8,22 @@ interface Errors { to?: string; amount?: string; note?: string; form?: string }
 
 /** As many as the server takes. An emoji is one. */
 const LONGEST_NOTE = 140;
+export function noteProblem(note: string): string | null {
+  const tooLong = [...note.trim()].length - LONGEST_NOTE;
+  return tooLong > 0 ? `Make the note shorter by ${tooLong}.` : null;
+}
+
+/** The people that are paid often. One tap fills one in. */
+export function Frequent({ people, chosen, onChoose }: { people: string[]; chosen: string; onChoose: (email: string) => void }) {
+  if (people.length === 0) return null;
+  return (
+    <div className="people" role="group" aria-label="People you pay often">
+      {people.map((email) => (
+        <button key={email} type="button" aria-pressed={email === chosen} onClick={() => onChoose(email)}>{breakable(email)}</button>
+      ))}
+    </div>
+  );
+}
 
 const ABOUT_THE_RECIPIENT = ['RECIPIENT_NOT_FOUND', 'SAME_WALLET', 'RECIPIENT_UNAVAILABLE'];
 
@@ -52,37 +69,7 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
 
   useEffect(() => { balanceNow.current = balance; }, [balance]);
 
-  // One press never does two things, even in a browser that doesn't mark repeats. A key that went down outside the form
-  // was pressed for something else, so it does nothing in here until it's let go. Enter that went down in the form has
-  // submitted it, so it doesn't submit it again: the person may not have read what came of it yet. The window hears a key
-  // wherever the focus is.
-  useEffect(() => {
-    /** The keys that are down, and whether they went down in the form. */
-    const held = new Map<string, 'inside' | 'outside'>();
-    const onDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const inside = form.current?.contains(e.target as Node);
-      if (!inside) held.set(e.code, 'outside');
-      else if (held.get(e.code) === 'outside' || (held.has(e.code) && e.key === 'Enter')) e.preventDefault();
-      else held.set(e.code, 'inside');
-    };
-    // Letting go of Space is what presses a button.
-    const onUp = (e: globalThis.KeyboardEvent) => {
-      const pressedOutside = held.get(e.code) === 'outside';
-      held.delete(e.code);
-      if (pressedOutside && form.current?.contains(e.target as Node)) e.preventDefault();
-    };
-    // Another window has the keyboard now, so this one may never hear that the key was let go.
-    const onBlur = () => held.clear();
-    window.addEventListener('keydown', onDown, true);
-    window.addEventListener('keyup', onUp, true);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      window.removeEventListener('keydown', onDown, true);
-      window.removeEventListener('keyup', onUp, true);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, []);
+  useFreshKeys(form);
 
   // Looking up a payment takes a moment. An answer for text that has changed since is dropped.
   useEffect(() => {
@@ -96,8 +83,7 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
     const amountError = amountProblem(amount, sending ? balance : undefined, isRepeat);
     const toError = !sending ? null : !person ? "Enter the email of the person you're paying."
       : /^\S+@\S+\.\S+$/.test(person) ? null : "This doesn't look like an email address.";
-    const tooLong = [...note.trim()].length - LONGEST_NOTE;
-    const noteError = sending && tooLong > 0 && `Make the note shorter by ${tooLong}.`;
+    const noteError = sending && noteProblem(note);
     return { ...(toError && { to: toError }), ...(amountError && { amount: amountError }), ...(noteError && { note: noteError }) };
   };
   const errors = busy ? {} : answer ?? (checked ? check(unconfirmed) : {});
@@ -152,13 +138,6 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
     }
   }
 
-  // The focus can land here while a key is still down, from "Dismiss" for example. A key that repeats was pressed for
-  // something else, or has submitted already, so it must not send money. In a field, a space is just text.
-  const ignoreHeldKey = (e: KeyboardEvent) => {
-    const presses = e.key === 'Enter' || (e.key === ' ' && e.target instanceof HTMLButtonElement);
-    if (e.repeat && presses) e.preventDefault();
-  };
-
   const edited = () => {
     edits.current++;
     setAnswer(null);
@@ -172,13 +151,8 @@ export function MoneyForm({ kind, balance, people, onDone, onCheckActivity, onCa
         <Field label="To" name="to" type="email" inputMode="email" autoComplete="off" ref={toInput} value={to}
           hint="Their email on Qirsh." error={errors.to} onValue={(v) => { setTo(v); edited(); }} />
       )}
-      {sending && people.length > 0 && (
-        <div className="people" role="group" aria-label="People you pay often">
-          {people.map((email) => (
-            <button key={email} type="button" aria-pressed={email === person}
-              onClick={() => { setTo(email); edited(); amountInput.current?.focus(); }}>{breakable(email)}</button>
-          ))}
-        </div>
+      {sending && (
+        <Frequent people={people} chosen={person} onChoose={(email) => { setTo(email); edited(); amountInput.current?.focus(); }} />
       )}
       <Field label="Amount" name="amount" inputMode="decimal" autoComplete="off" suffix="EGP" ref={amountInput}
         value={amount} error={errors.amount}

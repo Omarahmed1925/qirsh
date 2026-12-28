@@ -145,3 +145,8 @@ export default async function start() {
 export async function sql(query: string): Promise<string> {
   return (await compose('exec -T postgres psql -U qirsh -d qirsh -v ON_ERROR_STOP=1 -qtA', query)).trim();
 }
+
+/** For tests of the admins' list, which is about everyone. */
+export const forgetHeldPayments = async (): Promise<void> => {
+  await sql('update payment_requests set held_transfer_id = null; delete from held_transfers;');
+};

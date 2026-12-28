@@ -154,10 +154,10 @@ export const test = base.extend<Options & Fixtures>({
 // ---------- the app ----------
 
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason' | 'Note') => page.getByLabel(label, { exact: true });
+export const field = (page: Page, label: 'Email' | 'Password' | 'To' | 'Amount' | 'Reason' | 'Note' | 'From' | 'Name') => page.getByLabel(label, { exact: true });
 export const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
-type AppPage = 'Wallet' | 'Activity' | 'Admin';
-export const pageLink = (page: Page, name: AppPage) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+type AppPage = 'Wallet' | 'Activity' | 'Requests' | 'Jars' | 'Admin';
+export const pageLink = (page: Page, name: AppPage) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) });
 /** Opens another page with the navigation. */
 export const openPage = (page: Page, name: AppPage) => pageLink(page, name).click();
 export const form = (page: Page) => page.locator('.money-form');
@@ -249,14 +249,14 @@ export const PAYMENT = /\/api\/(transfers|wallets\/me\/top-up)$/;
 export const TRANSFER_LIST = /\/api\/transfers\?/;
 
 /** The payment that `action` makes either never arrives, or arrives and its answer never comes back. */
-export async function losing(page: Page, lost: 'the answer' | 'the request', action: () => Promise<void>) {
-  await page.route(PAYMENT, async (route) => {
+export async function losing(page: Page, lost: 'the answer' | 'the request', action: () => Promise<void>, path = PAYMENT) {
+  await page.route(path, async (route) => {
     if (lost === 'the answer') await route.fetch();
     await route.abort();
   });
   await action();
-  await says(page, NO_ANSWER);
-  await page.unroute(PAYMENT);
+  await says(page, path === PAYMENT ? NO_ANSWER : "We didn't hear back.");
+  await page.unroute(path);
 }
 
 /** Holds back every request like this one. The function it returns lets them all go on, or makes them all fail. */

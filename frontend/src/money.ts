@@ -1,5 +1,7 @@
 /** Amounts are whole piasters everywhere. They are parsed and printed as text, never through decimals. */
 
+import type { Transfer } from './api';
+
 export const MAX_AMOUNT = 100_000_000; // 1,000,000 EGP, the API's limit per transfer
 
 /** "1,250.75" → 125075. Returns null if it isn't an amount. Arabic digits work too. */
@@ -39,9 +41,12 @@ export function amountProblem(input: string, balance?: number, unconfirmed = fal
   return null;
 }
 
+/** Whether a transfer took money out of the balance. */
+export const isOut = (kind: Transfer['kind']) => kind === 'SENT' || kind === 'TO_JAR';
+
 /** An amount in a list, from the owner's side. */
-export const signed = (kind: 'SENT' | 'RECEIVED' | 'TOP_UP', amount: number) =>
-  `${kind === 'SENT' ? '−' : '+'}${formatAmount(amount)}`;
+export const signed = (kind: Transfer['kind'], amount: number) =>
+  `${isOut(kind) ? '−' : '+'}${formatAmount(amount)}`;
 
 /** What to say when the server refuses a payment for the balance. `balance` is the one on the page, which may be old. */
 export const refusedForBalance = (balance: number) => `Your balance is too low for this transfer. ${

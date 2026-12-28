@@ -8,8 +8,10 @@ export interface Wallet {
 
 export interface Transfer {
   id: number;
-  kind: 'SENT' | 'RECEIVED' | 'TOP_UP';
+  kind: 'SENT' | 'RECEIVED' | 'TOP_UP' | 'TO_JAR' | 'FROM_JAR';
   counterparty: string | null;
+  /** The savings jar's name, or null. */
+  jar: string | null;
   amount: number;
   /** What the sender wrote, or null. */
   note: string | null;
@@ -41,6 +43,26 @@ export interface HeldPaymentList {
   hasMore: boolean;
 }
 
+/** A savings jar. Its money isn't part of the balance. */
+export interface Jar {
+  id: number;
+  name: string;
+  balance: number;
+  createdAt: string;
+}
+
+/** Someone asks someone for money. CHECKING: it was paid, and an admin checks the payment first. */
+export interface MoneyRequest {
+  id: number;
+  status: 'PENDING' | 'CHECKING' | 'PAID' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
+  counterparty: string;
+  amount: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface RequestLists { toPay: MoneyRequest[]; asked: MoneyRequest[] }
+
 /** Whether sending ended with a payment that is held or ended, and not with a transfer. */
 export const isHeld = (payment: Transfer | HeldPayment): payment is HeldPayment => !('kind' in payment);
 
@@ -58,6 +80,8 @@ export interface AdminTransfer {
   reason: string | null;
   /** Set on a transfer that was moved back: the reversal. */
   reversalId: number | null;
+  /** One side is the other's own savings jar. */
+  jar: boolean;
 }
 
 export interface AdminTransferPage {
@@ -168,7 +192,8 @@ async function request<T>(method: string, path: string, body?: unknown, idempote
     response = await fetch(`/api${path}`, {
       method, headers, body: body === undefined ? null : JSON.stringify(body), signal: file?.signal ?? null,
     });
-    data = await (file && response.ok ? response.blob() : response.json());
+    // 204 has no body. A body that was cut off is still an error.
+    data = await (response.status === 204 ? undefined : file && response.ok ? response.blob() : response.json());
   } catch {
     throw new ApiError('OFFLINE', "Can't reach Qirsh. Check your connection and try again.");
   }
@@ -200,7 +225,7 @@ const accountOf = (login: string): string => claimsOf(login).sub;
 
 /**
  * Where a payment's key is stored. Keys outlive the login and the computer may be shared, so the name is a hash that
- * doesn't show who paid whom. `to` is null when adding money.
+ * doesn't show who paid whom. `to` is null when adding money, and names the jar when it's one.
  */
 async function storageName(account: string, to: string | null, amount: number): Promise<string> {
   const payment = new TextEncoder().encode(JSON.stringify([account, to, amount]));
@@ -316,6 +341,20 @@ export const api = {
   /** An unusual payment is held until an admin has checked it. */
   send: (toEmail: string, amount: number, note = '') =>
     pay(toEmail, amount, (key) => request<Transfer | HeldPayment>('POST', '/transfers', { toEmail, amount, note: note || null }, key)),
+  requests: () => request<RequestLists>('GET', '/requests'),
+  /** Needs no key, as all of these: the same request twice is one, and it can only be paid once. */
+  ask: (fromEmail: string, amount: number, note: string) =>
+    request<MoneyRequest>('POST', '/requests', { fromEmail, amount, note: note || null }),
+  payRequest: (id: number) => request<Transfer | HeldPayment>('POST', `/requests/${id}/pay`),
+  declineRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/decline`),
+  cancelRequest: (id: number) => request<MoneyRequest>('POST', `/requests/${id}/cancel`),
+  jars: () => request<{ items: Jar[] }>('GET', '/jars').then(({ items }) => items),
+  createJar: (name: string) => request<Jar>('POST', '/jars', { name }),
+  putIn: (jarId: number, amount: number) =>
+    pay(`into jar ${jarId}`, amount, (key) => request<{ jars: Jar[] }>('POST', `/jars/${jarId}/put-in`, { amount }, key)),
+  takeOut: (jarId: number, amount: number) =>
+    pay(`out of jar ${jarId}`, amount, (key) => request<{ jars: Jar[] }>('POST', `/jars/${jarId}/take-out`, { amount }, key)),
+  closeJar: (jarId: number) => request<void>('POST', `/jars/${jarId}/close`),
   /** Everyone's transfers, or one person's if `email` isn't empty. */
   adminTransfers: (email: string, page = 0) =>
     request<AdminTransferPage>('GET', `/admin/transfers?email=${encodeURIComponent(email)}&page=${page}&size=20`),

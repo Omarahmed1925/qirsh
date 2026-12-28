@@ -29,7 +29,7 @@ beforeEach(() => {
 
 group('a transfer in your activity', () => {
   const transfer: Transfer = {
-    id: 57, kind: 'SENT', counterparty: 'bob@x.com', amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null,
+    id: 57, kind: 'SENT', counterparty: 'bob@x.com', jar: null, amount: 15_000, note: null, createdAt: '2026-12-25T10:00:00Z', reversesTransferId: null,
   };
   const line = async (t: Partial<Transfer>) => {
     const { describe } = await import('./components/Activity');
@@ -87,7 +87,7 @@ group('who is an admin', () => {
 group('the words on the admin page', () => {
   const payment: AdminTransfer = {
     id: 41, from: 'alice@x.com', to: 'bob@x.com', amount: 15_000, createdAt: '2026-12-25T10:00:00Z',
-    reversesTransferId: null, reversalId: null, admin: null, reason: null,
+    reversesTransferId: null, reversalId: null, admin: null, reason: null, jar: false,
   };
   const back: AdminTransfer = {
     ...payment, id: 57, from: 'bob@x.com', to: 'alice@x.com', reversesTransferId: 41, admin: 'admin@x.com', reason: 'Sent twice',
